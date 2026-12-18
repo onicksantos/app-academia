@@ -345,8 +345,14 @@ function openPicker(onDone, preselected = []) {
 }
 
 function filterExercises(q, group) {
-  const nq = normalizeText(q);
-  return allExercises().filter((e) => (!group || e.group === group) && (!nq || normalizeText(e.name).includes(nq)));
+  const words = normalizeText(q).split(/\s+/).filter(Boolean);
+  return allExercises().filter((e) => {
+    if (group && e.group !== group) return false;
+    if (!words.length) return true;
+    // "polia" e "cabo" são o mesmo equipamento; busca por palavras, em qualquer ordem
+    const hay = normalizeText(`${e.name} ${e.equipment || ''}`).replace(/\bcabo\b/g, 'cabo polia').replace(/\bpolia\b/g, 'polia cabo');
+    return words.every((w) => hay.includes(w));
+  });
 }
 function normalizeText(s) {
   return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
