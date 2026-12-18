@@ -1,0 +1,8 @@
+{
+  "appId": "br.pessoal.academia",
+  "appName": "Academia",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0f1115"
+  }
+}
