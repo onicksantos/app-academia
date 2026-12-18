@@ -1,0 +1,23 @@
+{
+ "supino-inclinado-barra": [3.5, 15.5],
+ "supino-inclinado-halter": [0.2, 10.8],
+ "supino-maquina": [0.3, 12.3],
+ "crucifixo-halter": [0.2, 12.2],
+ "crossover-baixo": [0.2, 12.2],
+ "remada-curvada": [8.0, 15.0],
+ "remada-unilateral": [0.5, 12.5],
+ "remada-alta": [2.0, 13.3],
+ "encolhimento-halter": [2.0, 9.0],
+ "triceps-frances": [0.2, 8.6],
+ "agachamento-smith": [0.2, 8.3],
+ "agachamento-hack": [11.3, 23.1],
+ "flexora-em-pe": [7.5, 14.5],
+ "elevacao-pelvica": [0.2, 8.3],
+ "elevacao-pelvica-maquina": [0.2, 8.3],
+ "panturrilha-em-pe": [1.5, 13.5],
+ "panturrilha-sentado": [0.2, 12.2],
+ "rosca-scott-halter": [0.2, 8.5],
+ "triceps-testa-halter": [5.5, 12.6],
+ "leg-press-pes-afastados": [0.2, 6.8],
+ "afundo": [0.2, 9.3]
+}

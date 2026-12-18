@@ -227,7 +227,9 @@ export function mediaFor(id) {
   const [folder, video, author] = m;
   return {
     images: folder ? [`${IMG_BASE}${folder}/0.jpg`, `${IMG_BASE}${folder}/1.jpg`] : [],
-    video: video ? VIDEO_BASE + video : null,
+    // Vídeo cortado só no trecho de execução (tools/encode-videos.ps1), empacotado com o app.
+    video: video ? `videos/${id}.mp4` : null,
+    videoSource: video ? VIDEO_BASE + video : null,
     author,
   };
 }

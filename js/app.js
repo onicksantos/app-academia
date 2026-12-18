@@ -791,7 +791,7 @@ function viewExercise(id) {
     credit = 'Vídeo escolhido por você';
   } else if (tab === 'video') {
     box = `<video src="${media.video}" ${media.images[0] ? `poster="${media.images[0]}"` : ''} controls playsinline muted loop autoplay preload="metadata"></video>`;
-    credit = `Vídeo: ${esc(media.author || 'wger')} · <a href="https://wger.de" target="_blank" rel="noopener">wger.de</a> · CC BY-SA 4.0`;
+    credit = `Vídeo: ${esc(media.author || 'wger')} · <a href="https://wger.de" target="_blank" rel="noopener">wger.de</a> · CC BY-SA 4.0 · <a href="${media.videoSource}" target="_blank" rel="noopener">original</a> cortado no trecho da execução`;
   } else if (tab === 'fotos') {
     box = `<div class="flip"><img src="${media.images[0]}" alt="Posição 1" loading="lazy"><img class="b" src="${media.images[1]}" alt="Posição 2" loading="lazy"><span class="flip-lbl">Posição 1</span><span class="flip-lbl b">Posição 2</span></div>`;
     credit = 'Fotos alternando as duas posições do movimento · free-exercise-db (domínio público)';

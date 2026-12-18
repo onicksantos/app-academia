@@ -1,5 +1,5 @@
 // Cache do app para funcionar offline. Mude VERSION a cada atualização dos arquivos.
-const VERSION = 'academia-v3';
+const VERSION = 'academia-v4';
 const FILES = [
   './',
   './index.html',
@@ -32,7 +32,10 @@ self.addEventListener('activate', (e) => {
 
 // Rede primeiro (pega atualizações), cache se estiver offline.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Vídeos ficam com o navegador: ele pede por partes (Range/206), que o cache não guarda.
+  if (url.pathname.includes('/videos/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

@@ -1,0 +1,318 @@
+{
+ "supino-reto-barra": [
+  0.6,
+  8.82
+ ],
+ "supino-reto-halter": [
+  0.4,
+  12.4
+ ],
+ "supino-inclinado-barra": [
+  3.5,
+  15.5
+ ],
+ "supino-inclinado-halter": [
+  0.2,
+  10.8
+ ],
+ "supino-maquina": [
+  0.3,
+  12.3
+ ],
+ "crucifixo-halter": [
+  0.2,
+  12.2
+ ],
+ "crossover-alto": [
+  0.6,
+  9.97
+ ],
+ "crossover-baixo": [
+  0.2,
+  12.2
+ ],
+ "paralelas-peito": [
+  0.2,
+  10.02
+ ],
+ "pullover-halter": [
+  0.2,
+  11.2
+ ],
+ "puxada-frente": [
+  0.4,
+  12.4
+ ],
+ "barra-fixa": [
+  0.2,
+  12.2
+ ],
+ "remada-curvada": [
+  8.0,
+  15.0
+ ],
+ "remada-unilateral": [
+  0.5,
+  12.5
+ ],
+ "remada-baixa": [
+  0.2,
+  12.13
+ ],
+ "remada-maquina": [
+  0.2,
+  12.2
+ ],
+ "pulldown-braco-reto": [
+  0.2,
+  11.4
+ ],
+ "levantamento-terra": [
+  0.6,
+  12.6
+ ],
+ "encolhimento-barra": [
+  0.2,
+  6.21
+ ],
+ "encolhimento-halter": [
+  2.0,
+  9.0
+ ],
+ "desenvolvimento-barra": [
+  0.2,
+  10.93
+ ],
+ "desenvolvimento-halter": [
+  0.4,
+  6.47
+ ],
+ "desenvolvimento-maquina": [
+  0.2,
+  12.2
+ ],
+ "elevacao-lateral": [
+  0.2,
+  12.2
+ ],
+ "elevacao-lateral-maquina": [
+  0.2,
+  6.0
+ ],
+ "elevacao-frontal": [
+  0.2,
+  8.0
+ ],
+ "crucifixo-inverso": [
+  0.2,
+  6.37
+ ],
+ "peck-deck-inverso": [
+  0.2,
+  9.75
+ ],
+ "face-pull": [
+  0.2,
+  8.7
+ ],
+ "remada-alta": [
+  2.0,
+  13.3
+ ],
+ "rosca-direta-barra": [
+  0.2,
+  11.24
+ ],
+ "rosca-alternada": [
+  0.2,
+  12.2
+ ],
+ "rosca-martelo": [
+  0.2,
+  10.0
+ ],
+ "rosca-scott": [
+  0.2,
+  12.2
+ ],
+ "rosca-cabo": [
+  0.2,
+  10.7
+ ],
+ "triceps-pulley-barra": [
+  0.2,
+  12.2
+ ],
+ "triceps-corda": [
+  0.4,
+  8.62
+ ],
+ "triceps-testa": [
+  0.2,
+  10.87
+ ],
+ "triceps-frances": [
+  0.2,
+  8.6
+ ],
+ "triceps-coice": [
+  0.4,
+  10.2
+ ],
+ "triceps-overhead-cabo": [
+  0.2,
+  10.6
+ ],
+ "paralelas-triceps": [
+  0.2,
+  10.02
+ ],
+ "agachamento-livre": [
+  0.2,
+  12.2
+ ],
+ "agachamento-frontal": [
+  0.6,
+  8.25
+ ],
+ "agachamento-smith": [
+  0.2,
+  8.3
+ ],
+ "agachamento-hack": [
+  11.3,
+  23.1
+ ],
+ "agachamento-bulgaro": [
+  0.41,
+  12.41
+ ],
+ "leg-press-45": [
+  0.2,
+  12.2
+ ],
+ "afundo": [
+  0.2,
+  9.3
+ ],
+ "passada": [
+  0.2,
+  12.2
+ ],
+ "mesa-flexora": [
+  0.2,
+  12.2
+ ],
+ "cadeira-flexora": [
+  7.4,
+  19.4
+ ],
+ "flexora-em-pe": [
+  7.5,
+  14.5
+ ],
+ "stiff": [
+  0.2,
+  12.2
+ ],
+ "terra-romeno": [
+  0.2,
+  12.2
+ ],
+ "elevacao-pelvica": [
+  0.2,
+  8.3
+ ],
+ "elevacao-pelvica-maquina": [
+  0.2,
+  8.3
+ ],
+ "cadeira-abdutora": [
+  0.2,
+  12.2
+ ],
+ "cadeira-adutora": [
+  0.4,
+  12.4
+ ],
+ "panturrilha-em-pe": [
+  1.5,
+  13.5
+ ],
+ "panturrilha-sentado": [
+  0.2,
+  12.2
+ ],
+ "supino-inclinado-maquina": [
+  0.2,
+  11.2
+ ],
+ "supino-inclinado-polia": [
+  5.62,
+  13.5
+ ],
+ "puxada-maquina": [
+  0.2,
+  12.2
+ ],
+ "barra-fixa-graviton": [
+  0.2,
+  12.2
+ ],
+ "remada-baixa-triangulo": [
+  0.2,
+  12.2
+ ],
+ "remada-curvada-halteres": [
+  0.2,
+  12.2
+ ],
+ "remada-pendlay": [
+  0.4,
+  12.4
+ ],
+ "terra-sumo": [
+  0.4,
+  12.4
+ ],
+ "encolhimento-smith": [
+  0.2,
+  10.86
+ ],
+ "elevacao-frontal-polia": [
+  0.2,
+  12.2
+ ],
+ "rosca-martelo-polia": [
+  0.2,
+  7.63
+ ],
+ "rosca-scott-halter": [
+  0.2,
+  8.5
+ ],
+ "rosca-direta-halteres": [
+  0.2,
+  10.8
+ ],
+ "triceps-pulley-unilateral": [
+  6.41,
+  16.22
+ ],
+ "triceps-coice-polia": [
+  0.2,
+  12.2
+ ],
+ "triceps-testa-halter": [
+  5.5,
+  12.6
+ ],
+ "agachamento-bulgaro-smith": [
+  0.2,
+  12.2
+ ],
+ "leg-press-pes-afastados": [
+  0.2,
+  6.8
+ ]
+}
