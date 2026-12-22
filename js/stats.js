@@ -139,6 +139,19 @@ export function weeklyStreak(workouts, goal, now) {
   return { current, best, thisWeekCount, goal, thisWeekMet: thisWeekCount >= goal };
 }
 
+// Descanso do exercício em segundos: o escolhido nele (0 = sem descanso) ou o padrão de Ajustes.
+export function restSecondsFor(entry, defaultSeconds) {
+  return Number.isFinite(entry.rest) ? entry.rest : defaultSeconds;
+}
+
+export function formatRest(sec) {
+  if (sec <= 0) return 'Sem descanso';
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (!m) return `${s} s`;
+  return s ? `${m}:${String(s).padStart(2, '0')} min` : `${m} min`;
+}
+
 // Dias treinados na semana atual (0 = segunda ... 6 = domingo).
 export function trainedWeekdays(workouts, now) {
   const wk = weekKey(now);

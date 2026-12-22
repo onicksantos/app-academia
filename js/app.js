@@ -254,6 +254,8 @@ function startWorkout(routineId) {
     entries: r
       ? r.items.map((it) => ({
           exerciseId: it.exerciseId,
+          itemId: it.id,
+          rest: it.rest,
           sets: Array.from({ length: it.sets }, () => ({ weight: it.weight, reps: it.reps, done: false, pr: false })),
         }))
       : [],
@@ -297,6 +299,22 @@ function stepper(label, value, field, itemId, display) {
     <button class="step-btn" data-act="step" data-item="${itemId}" data-field="${field}" data-delta="1">+</button></div></div>`;
 }
 
+const REST_OPTIONS = [0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
+
+// Seletor de descanso. Com withDefault, a primeira opção segue o padrão de Ajustes (valor vazio).
+function restSelect(value, attrs, withDefault) {
+  const list = Number.isFinite(value) && !REST_OPTIONS.includes(value) ? [...REST_OPTIONS, value].sort((a, b) => a - b) : REST_OPTIONS;
+  const first = withDefault ? `<option value="">Padrão (${S.formatRest(state.settings.restSeconds)})</option>` : '';
+  return `<label class="rest-pick"><span>Descanso entre séries</span><select ${attrs}>${first}${list
+    .map((s) => `<option value="${s}" ${s === value ? 'selected' : ''}>${S.formatRest(s)}</option>`)
+    .join('')}</select></label>`;
+}
+
+function setRest(target, raw) {
+  if (raw === '') delete target.rest;
+  else target.rest = Number(raw);
+}
+
 function viewRoutine(id) {
   const r = state.routines.find((x) => x.id === id);
   if (!r) return `${header('Rotina', { back: 'rotinas' })}<p class="empty">Rotina não encontrada.</p>`;
@@ -316,6 +334,7 @@ function viewRoutine(id) {
         </div></div>
       ${prBadge(it.exerciseId)}
       <div class="steppers">${stepper('Séries', it.sets, 'sets', it.id)}${stepper('Reps', it.reps, 'reps', it.id)}${stepper('Carga (kg)', it.weight, 'weight', it.id, showNum(it.weight))}</div>
+      ${restSelect(it.rest, `data-input="item-rest" data-item="${it.id}"`, true)}
       ${above ? `<p class="hint gold">Acima do seu PR. Bate isso no treino e ganha a medalha 🏅</p>` : ''}
     </div>`;
     })
@@ -472,6 +491,7 @@ function viewWorkout() {
         ${exTitle(ex, last ? `Última vez: ${last.sets.map((s) => `${showNum(s.weight)}×${s.reps}`).join(', ')}` : 'Primeira vez nesse exercício')}
         <button class="icon-btn sm danger" data-act="entry-remove" data-e="${ei}" aria-label="Remover exercício">${ICON.trash}</button></div>
       ${prToday ? '<div class="pr-line has-medal">' + medalSvg(22) + '<span><b>PR batido hoje!</b></span></div>' : prBadge(e.exerciseId)}
+      ${restSelect(e.rest, `data-input="entry-rest" data-e="${ei}"`, true)}
       <div class="set-list">${rows}</div>
       <div class="row-btns tight"><button class="btn ghost sm" data-act="set-remove" data-e="${ei}" ${e.sets.length <= 1 ? 'disabled' : ''}>− Série</button><button class="btn ghost sm" data-act="set-add" data-e="${ei}">+ Série</button></div>
     </div>`;
@@ -512,7 +532,9 @@ function toggleSet(ei, si) {
   // a próxima série ainda não feita herda carga/reps, se estiver igual ao planejado
   save();
   render();
-  startRest(state.settings.restSeconds);
+  const restSec = S.restSecondsFor(e, state.settings.restSeconds);
+  if (restSec > 0) startRest(restSec);
+  else stopRest();
   if (isPr) celebrate(exerciseById(e.exerciseId), s, prBefore);
 }
 
@@ -970,7 +992,8 @@ function viewSettings() {
   <div class="card">
     ${row('Meta de treinos por semana (streak)', 'weeklyGoal', st.weeklyGoal, '×')}
     ${row('Medalha de PR fica visível por', 'medalDays', st.medalDays, ' dias')}
-    ${row('Descanso entre séries', 'restSeconds', st.restSeconds, 's')}
+    <div class="set-opt">${restSelect(st.restSeconds, 'data-input="default-rest"', false)}</div>
+    <p class="muted small">Vale para os exercícios sem descanso próprio. Para mudar um só, escolha na rotina ou durante o treino.</p>
   </div>
   <h2 class="sec">Backup</h2>
   <div class="card">
@@ -980,7 +1003,7 @@ function viewSettings() {
   <button class="btn danger big" data-act="reset">Apagar todos os dados</button>`;
 }
 
-const SETTING_RULES = { weeklyGoal: [1, 7, 1], medalDays: [1, 30, 1], restSeconds: [15, 600, 15] };
+const SETTING_RULES = { weeklyGoal: [1, 7, 1], medalDays: [1, 30, 1] };
 
 function exportBackup() {
   const blob = new Blob([exportJson()], { type: 'application/json' });
@@ -1226,6 +1249,23 @@ document.addEventListener('change', async (ev) => {
     if (f === 'weight') it.weight = clamp(S.round1(num(el.value)), 0, 1000);
     save();
     render();
+  } else if (kind === 'item-rest') {
+    const r = currentRoutine();
+    const it = r && r.items.find((x) => x.id === el.dataset.item);
+    if (!it) return;
+    setRest(it, el.value);
+    save();
+  } else if (kind === 'entry-rest') {
+    const w = state.activeWorkout;
+    const e = w.entries[Number(el.dataset.e)];
+    setRest(e, el.value);
+    // a escolha feita no treino fica na rotina para a próxima vez
+    const it = state.routines.find((r) => r.id === w.routineId)?.items.find((x) => x.id === e.itemId);
+    if (it) setRest(it, el.value);
+    save();
+  } else if (kind === 'default-rest') {
+    state.settings.restSeconds = Number(el.value);
+    save();
   } else if (kind === 'set-weight' || kind === 'set-reps') {
     readSetInputs(Number(el.dataset.e), Number(el.dataset.s));
     save();

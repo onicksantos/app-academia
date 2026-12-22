@@ -218,6 +218,12 @@ em { font-style: normal; font-weight: 700; font-size: 13px; margin-left: 4px; }
 .weight-form .field { margin: 0; }
 .weight-form .btn { grid-column: 1 / -1; }
 
+.rest-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; width: 100%; }
+.rest-pick span { font-size: 13px; color: var(--muted); font-weight: 700; }
+.rest-pick select { background-color: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font-weight: 700; min-height: 42px; max-width: 60%; color-scheme: dark; }
+.rest-pick select:focus { border-color: var(--accent); outline: none; }
+.set-opt .rest-pick { margin-top: 0; }
+.set-opt .rest-pick span { font-size: 15px; color: inherit; font-weight: inherit; }
 .set-opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
 .set-opt + .set-opt { border-top: 1px solid var(--line); }
 .set-opt > span { font-size: 15px; flex: 1; }

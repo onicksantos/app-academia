@@ -91,6 +91,13 @@ test('streak quebra quando uma semana passada não bateu a meta', () => {
   assert.equal(st.best, 1);
 });
 
+test('descanso: escolhido no exercício vale mais que o padrão, e 0 é sem descanso', () => {
+  assert.equal(S.restSecondsFor({}, 90), 90);
+  assert.equal(S.restSecondsFor({ rest: 120 }, 90), 120);
+  assert.equal(S.restSecondsFor({ rest: 0 }, 90), 0);
+  assert.deepEqual([0, 45, 60, 90].map(S.formatRest), ['Sem descanso', '45 s', '1 min', '1:30 min']);
+});
+
 test('semana começa na segunda', () => {
   assert.equal(S.weekKey(new Date('2026-12-20T23:00:00')), '2026-12-14'); // domingo
   assert.equal(S.weekKey(new Date('2026-12-21T00:30:00')), '2026-12-21'); // segunda
