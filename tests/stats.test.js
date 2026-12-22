@@ -54,22 +54,33 @@ test('medalha some depois do prazo', () => {
   assert.equal(S.medalExpiresInDays(m[0], t0 + 2.5 * day, 7), 5);
 });
 
-test('streak semanal com meta de 3 dias', () => {
+test('streak semanal com meta de 3 treinos', () => {
   // semanas começando seg 23/11, 30/11, 07/12, 14/12 de 2026
   const days = ['2026-11-23', '2026-11-25', '2026-11-27', '2026-11-30', '2026-12-02', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-10', '2026-12-14'];
   const ws = days.map((d, i) => wk(`w${i}`, `${d}T18:00:00`, []));
   const now = new Date('2026-12-16T12:00:00').getTime(); // quarta da semana de 14/12, só 1 treino
   const st = S.weeklyStreak(ws, 3, now);
   assert.equal(st.current, 3, 'semana atual em andamento não quebra');
-  assert.equal(st.thisWeekDays, 1);
+  assert.equal(st.thisWeekCount, 1);
   assert.equal(st.best, 3);
 
   ws.push(wk('x1', '2026-12-15T18:00:00', []), wk('x2', '2026-12-16T08:00:00', []));
   assert.equal(S.weeklyStreak(ws, 3, now).current, 4, 'meta batida na semana atual soma');
 
-  // dois treinos no mesmo dia contam como 1 dia
+  // dois treinos no mesmo dia contam como dois treinos
   const sameDay = [wk('a', '2026-12-14T08:00:00', []), wk('b', '2026-12-14T19:00:00', [])];
-  assert.equal(S.weeklyStreak(sameDay, 2, now).thisWeekDays, 1);
+  assert.equal(S.weeklyStreak(sameDay, 2, now).thisWeekCount, 2);
+});
+
+test('com meta de 5, a semana só conta no 5º treino concluído', () => {
+  const now = new Date('2026-12-20T20:00:00').getTime(); // domingo
+  const ws = ['14', '15', '16', '17'].map((d) => wk(`w${d}`, `2026-12-${d}T18:00:00`, []));
+  ws.push(wk('aberto', null, []));
+  assert.equal(S.weeklyStreak(ws, 5, now).current, 0, '4 concluídos + 1 em aberto não bastam');
+  ws.push(wk('w18', '2026-12-18T18:00:00', []));
+  const st = S.weeklyStreak(ws, 5, now);
+  assert.equal(st.current, 1);
+  assert.equal(st.thisWeekMet, true);
 });
 
 test('streak quebra quando uma semana passada não bateu a meta', () => {

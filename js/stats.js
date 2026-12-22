@@ -103,20 +103,19 @@ function prevWeekKey(key) {
   return dateKey(d);
 }
 
-// Streak semanal: semanas seguidas batendo a meta de dias treinados.
+// Streak semanal: semanas seguidas batendo a meta de treinos concluídos (dois no mesmo dia contam como dois).
 // A semana atual só soma quando a meta já foi batida, mas não quebra a sequência enquanto está em andamento.
 export function weeklyStreak(workouts, goal, now) {
-  const daysByWeek = new Map();
+  const countByWeek = new Map();
   for (const w of workouts) {
     if (!w.finishedAt) continue;
     const wk = weekKey(w.finishedAt);
-    if (!daysByWeek.has(wk)) daysByWeek.set(wk, new Set());
-    daysByWeek.get(wk).add(dateKey(w.finishedAt));
+    countByWeek.set(wk, (countByWeek.get(wk) || 0) + 1);
   }
-  const met = (wk) => (daysByWeek.get(wk)?.size || 0) >= goal;
+  const met = (wk) => (countByWeek.get(wk) || 0) >= goal;
 
   const thisWeek = weekKey(now);
-  const thisWeekDays = daysByWeek.get(thisWeek)?.size || 0;
+  const thisWeekCount = countByWeek.get(thisWeek) || 0;
   let current = 0;
   let wk = thisWeek;
   if (met(wk)) current++;
@@ -127,7 +126,7 @@ export function weeklyStreak(workouts, goal, now) {
   }
 
   let best = 0;
-  const keys = [...daysByWeek.keys()].filter(met).sort();
+  const keys = [...countByWeek.keys()].filter(met).sort();
   let run = 0;
   let last = null;
   for (const k of keys) {
@@ -137,7 +136,7 @@ export function weeklyStreak(workouts, goal, now) {
   }
   best = Math.max(best, current);
 
-  return { current, best, thisWeekDays, goal, thisWeekMet: thisWeekDays >= goal };
+  return { current, best, thisWeekCount, goal, thisWeekMet: thisWeekCount >= goal };
 }
 
 // Dias treinados na semana atual (0 = segunda ... 6 = domingo).

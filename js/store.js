@@ -3,11 +3,13 @@ import { CATALOG } from './catalog.js';
 
 const KEY = 'academia.v1';
 
-export const DEFAULT_SETTINGS = { weeklyGoal: 3, medalDays: 7, restSeconds: 90 };
+export const DEFAULT_SETTINGS = { weeklyGoal: 5, medalDays: 7, restSeconds: 90 };
+
+const VERSION = 2;
 
 function emptyState() {
   return {
-    version: 1,
+    version: VERSION,
     customExercises: [],
     routines: [],
     workouts: [],
@@ -23,8 +25,11 @@ function normalize(raw) {
   const base = emptyState();
   if (!raw || typeof raw !== 'object') return base;
   const arr = (v) => (Array.isArray(v) ? v : []);
+  const settings = { ...DEFAULT_SETTINGS, ...(raw.settings || {}) };
+  // v2: a semana de streak passou a valer com 5 treinos; troca a meta antiga já salva no aparelho.
+  if (!(raw.version >= 2)) settings.weeklyGoal = DEFAULT_SETTINGS.weeklyGoal;
   return {
-    version: 1,
+    version: VERSION,
     customExercises: arr(raw.customExercises),
     routines: arr(raw.routines),
     workouts: arr(raw.workouts),
@@ -32,7 +37,7 @@ function normalize(raw) {
     bodyweights: arr(raw.bodyweights),
     medals: arr(raw.medals),
     exerciseVideos: raw.exerciseVideos && typeof raw.exerciseVideos === 'object' && !Array.isArray(raw.exerciseVideos) ? raw.exerciseVideos : {},
-    settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
+    settings,
   };
 }
 

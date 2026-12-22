@@ -161,11 +161,11 @@ function viewHome() {
   const days = S.trainedWeekdays(state.workouts, now());
   const todayIdx = (new Date().getDay() + 6) % 7;
   const labels = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
-  const missing = Math.max(0, st.goal - st.thisWeekDays);
+  const missing = Math.max(0, st.goal - st.thisWeekCount);
   const streakMsg = st.thisWeekMet
     ? 'Meta da semana batida! Sequência garantida.'
     : st.current > 0
-      ? `Faltam ${missing} treino${missing > 1 ? 's' : ''} esta semana pra manter a sequência.`
+      ? `Falta${missing > 1 ? 'm' : ''} ${missing} treino${missing > 1 ? 's' : ''} esta semana pra manter a sequência.`
       : `Treine ${st.goal}× esta semana pra começar sua sequência.`;
 
   const medals = S.activeMedals(state.medals, now(), state.settings.medalDays).sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -181,8 +181,8 @@ function viewHome() {
     <div class="week-dots">${labels
       .map((l, i) => `<div class="wd ${days.has(i) ? 'on' : ''} ${i === todayIdx ? 'today' : ''}"><span>${days.has(i) ? ICON.check : ''}</span><small>${l}</small></div>`)
       .join('')}</div>
-    <div class="streak-bar"><div style="width:${Math.min(100, (st.thisWeekDays / st.goal) * 100)}%"></div></div>
-    <p class="streak-msg">${st.thisWeekDays}/${st.goal} treinos esta semana · ${streakMsg}</p>
+    <div class="streak-bar"><div style="width:${Math.min(100, (st.thisWeekCount / st.goal) * 100)}%"></div></div>
+    <p class="streak-msg">${st.thisWeekCount}/${st.goal} treinos esta semana · ${streakMsg}</p>
   </section>
 
   ${
@@ -569,8 +569,8 @@ function showSummary(wk, medals) {
     sheet(
       'Treino concluído 💪',
       `<div class="tiles"><div class="tile"><b>${mins}</b><small>min</small></div><div class="tile"><b>${sets}</b><small>séries</small></div><div class="tile"><b>${fmtInt(vol)}</b><small>kg de volume</small></div></div>
-      <p class="streak-msg center">${ICON.fire.replace('width="56" height="56"', 'width="22" height="22"')} ${st.thisWeekDays}/${st.goal} treinos na semana${
-        st.thisWeekMet ? ` · sequência de ${st.current} semana${st.current === 1 ? '' : 's'}!` : ` · falta${st.goal - st.thisWeekDays > 1 ? 'm' : ''} ${st.goal - st.thisWeekDays} pra bater a meta`
+      <p class="streak-msg center">${ICON.fire.replace('width="56" height="56"', 'width="22" height="22"')} ${st.thisWeekCount}/${st.goal} treinos na semana${
+        st.thisWeekMet ? ` · sequência de ${st.current} semana${st.current === 1 ? '' : 's'}!` : ` · falta${st.goal - st.thisWeekCount > 1 ? 'm' : ''} ${st.goal - st.thisWeekCount} pra bater a meta`
       }</p>
       ${
         medals.length
