@@ -127,3 +127,19 @@ test('resumo do peso corporal ordena por data', () => {
   assert.equal(S.formatKg(22.5), '22,5 kg');
   assert.equal(S.formatPr({ weight: 0, reps: 12 }), '12 reps');
 });
+
+test('série com falha não conta em séries, volume, PR nem gráfico, mas fica no histórico', () => {
+  const fail = (weight, reps) => ({ weight, reps, done: false, failed: true });
+  const ws = [
+    wk('a', '2026-12-01T10:00:00', [{ exerciseId: 'supino', sets: [set(60, 10), fail(80, 4)] }]),
+    wk('b', '2026-12-03T10:00:00', [{ exerciseId: 'supino', sets: [fail(90, 2)] }]),
+  ];
+  assert.deepEqual(S.workoutTotals(ws[0]), { sets: 1, failed: 1, volume: 600 });
+  assert.equal(S.personalRecord(ws, 'supino').weight, 60);
+  assert.deepEqual(S.medalsForWorkout(ws[1], [ws[0]]), []);
+  const h = S.exerciseHistory(ws, 'supino');
+  assert.equal(h.length, 1);
+  assert.equal(h[0].maxWeight, 60);
+  assert.deepEqual(h[0].sets, [{ weight: 60, reps: 10 }, { weight: 80, reps: 4, failed: true }]);
+  assert.deepEqual(S.lastAttempt(ws, 'supino').sets, [{ weight: 90, reps: 2, failed: true }]);
+});

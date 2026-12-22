@@ -18,6 +18,23 @@ function validSet(s) {
   return s && s.done && Number.isFinite(s.weight) && Number.isFinite(s.reps) && s.reps > 0 && s.weight >= 0;
 }
 
+// Série com falha: foi tentada, mas não fechou. Fica no histórico e não conta para nada (séries, volume, PR, gráfico).
+const attempted = (s) => validSet(s) || (s && s.failed === true && !s.done);
+const plainSet = (s) => (s.failed && !s.done ? { weight: s.weight, reps: s.reps, failed: true } : { weight: s.weight, reps: s.reps });
+
+export function workoutTotals(workout) {
+  const t = { sets: 0, failed: 0, volume: 0 };
+  for (const e of workout.entries) {
+    for (const s of e.sets) {
+      if (validSet(s)) {
+        t.sets++;
+        t.volume += s.weight * s.reps;
+      } else if (attempted(s)) t.failed++;
+    }
+  }
+  return t;
+}
+
 // Melhor de dois sets: maior carga; empate na carga desempata por repetições.
 function compareSets(a, b) {
   if (a.weight !== b.weight) return a.weight - b.weight;
@@ -180,7 +197,7 @@ export function exerciseHistory(workouts, exerciseId) {
         bestReps: best.reps,
         volume: done.reduce((acc, s) => acc + s.weight * s.reps, 0),
         est1rm: done.reduce((acc, s) => Math.max(acc, epley(s.weight, s.reps)), 0),
-        sets: done.map((s) => ({ weight: s.weight, reps: s.reps })),
+        sets: e.sets.filter(attempted).map(plainSet),
       });
     }
   }
@@ -197,6 +214,17 @@ export function epley(weight, reps) {
 export function lastSession(workouts, exerciseId) {
   const h = exerciseHistory(workouts, exerciseId);
   return h.length ? h[h.length - 1] : null;
+}
+
+// O que foi feito na última vez, inclusive se só teve falha (aí não existe lastSession).
+export function lastAttempt(workouts, exerciseId) {
+  let last = null;
+  for (const w of workouts) {
+    if (!w.finishedAt || (last && new Date(w.finishedAt) <= new Date(last.date))) continue;
+    const sets = w.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets.filter(attempted).map(plainSet));
+    if (sets.length) last = { date: w.finishedAt, sets };
+  }
+  return last;
 }
 
 export function bodyweightSummary(entries) {

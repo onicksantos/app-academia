@@ -1,6 +1,7 @@
 import { GROUPS, groupById } from './catalog.js';
 import { state, save, uid, allExercises, exerciseById, exportJson, importJson, resetAll } from './store.js';
 import * as S from './stats.js';
+import * as SS from './supersets.js';
 import { lineChart } from './charts.js';
 import { bodyMapSvg, musclesFor, muscleNames } from './muscles.js';
 import { mediaFor, parseUserVideo, youtubeSearchUrl } from './media.js';
@@ -31,6 +32,8 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  fail: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  link: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 6l-6 6 6 6"/></svg>',
   fire: '<svg viewBox="0 0 24 24" width="56" height="56"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z" fill="#ff7a1a"/><path d="M12 12c.6 1.8 2.5 2.6 2.5 4.8a2.5 2.5 0 0 1-5 0c0-1.4.9-2.3 1.5-2.8 0 .9.4 1.4 1 1.4 0-1.2-.5-2.2 0-3.4z" fill="#ffd43b"/></svg>',
 };
@@ -60,6 +63,10 @@ function prBadge(exId) {
   return `<div class="pr-line ${m ? 'has-medal' : ''}">${m ? medalSvg(22) : '<span class="pr-tag">PR</span>'}
     <span>${m ? 'Novo PR' : 'Seu PR'}: <b>${esc(S.formatPr(pr))}</b></span></div>`;
 }
+
+// "60×10"; série com falha sai riscada.
+const setText = (s) => (s.failed ? `<s class="failed">${showNum(s.weight)}×${s.reps}</s>` : `${showNum(s.weight)}×${s.reps}`);
+const failText = (n) => (n ? ` · ${n} falha${n > 1 ? 's' : ''}` : '');
 
 // Miniatura branca com o boneco e os músculos do exercício.
 function thumb(ex, size = 52, open = true) {
@@ -208,10 +215,9 @@ function viewHome() {
     recent.length
       ? recent
           .map((wk) => {
-            const sets = wk.entries.reduce((a, e) => a + e.sets.length, 0);
-            const vol = wk.entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.weight * s.reps, 0), 0);
+            const t = S.workoutTotals(wk);
             const md = state.medals.filter((m) => m.workoutId === wk.id).length;
-            return `<button class="card row-card" data-act="workout-detail" data-id="${wk.id}"><div><b>${esc(wk.routineName)}</b><small>${fmtDay(wk.finishedAt)} · ${wk.entries.length} exercícios · ${sets} séries · ${fmtInt(vol)} kg</small></div>${md ? `<span class="mini-medal">${medalSvg(26)}${md > 1 ? `×${md}` : ''}</span>` : ''}</button>`;
+            return `<button class="card row-card" data-act="workout-detail" data-id="${wk.id}"><div><b>${esc(wk.routineName)}</b><small>${fmtDay(wk.finishedAt)} · ${wk.entries.length} exercícios · ${t.sets} séries${failText(t.failed)} · ${fmtInt(t.volume)} kg</small></div>${md ? `<span class="mini-medal">${medalSvg(26)}${md > 1 ? `×${md}` : ''}</span>` : ''}</button>`;
           })
           .join('')
       : '<p class="empty">Nenhum treino registrado ainda. Monte uma rotina e comece!</p>'
@@ -244,6 +250,8 @@ function openStartSheet() {
   );
 }
 
+const newSet = (weight, reps) => ({ weight, reps, done: false, failed: false, pr: false });
+
 function startWorkout(routineId) {
   const r = state.routines.find((x) => x.id === routineId);
   state.activeWorkout = {
@@ -256,7 +264,8 @@ function startWorkout(routineId) {
           exerciseId: it.exerciseId,
           itemId: it.id,
           rest: it.rest,
-          sets: Array.from({ length: it.sets }, () => ({ weight: it.weight, reps: it.reps, done: false, pr: false })),
+          ss: it.ss,
+          sets: Array.from({ length: it.sets }, () => newSet(it.weight, it.reps)),
         }))
       : [],
   };
@@ -274,7 +283,7 @@ function viewRoutines() {
           .map(
             (r) => `<div class="card routine-card">
       <button class="routine-open" data-act="go" data-to="rotina/${r.id}"><b>${esc(r.name)}</b>
-        <small>${r.items.length ? r.items.map((it) => esc(exerciseById(it.exerciseId).name)).join(' · ') : 'Sem exercícios ainda'}</small></button>
+        <small>${r.items.length ? SS.blocksOf(r.items).map((b) => b.map((x) => esc(exerciseById(x.item.exerciseId).name)).join(' + ')).join(' · ') : 'Sem exercícios ainda'}</small></button>
       <div class="routine-actions"><button class="btn ghost sm" data-act="go" data-to="rotina/${r.id}">Editar</button><button class="btn primary sm" data-act="start-workout" data-id="${r.id}">Iniciar</button></div>
     </div>`,
           )
@@ -302,10 +311,10 @@ function stepper(label, value, field, itemId, display) {
 const REST_OPTIONS = [0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 
 // Seletor de descanso. Com withDefault, a primeira opção segue o padrão de Ajustes (valor vazio).
-function restSelect(value, attrs, withDefault) {
+function restSelect(value, attrs, withDefault, label = 'Descanso entre séries') {
   const list = Number.isFinite(value) && !REST_OPTIONS.includes(value) ? [...REST_OPTIONS, value].sort((a, b) => a - b) : REST_OPTIONS;
   const first = withDefault ? `<option value="">Padrão (${S.formatRest(state.settings.restSeconds)})</option>` : '';
-  return `<label class="rest-pick"><span>Descanso entre séries</span><select ${attrs}>${first}${list
+  return `<label class="rest-pick"><span>${label}</span><select ${attrs}>${first}${list
     .map((s) => `<option value="${s}" ${s === value ? 'selected' : ''}>${S.formatRest(s)}</option>`)
     .join('')}</select></label>`;
 }
@@ -315,17 +324,27 @@ function setRest(target, raw) {
   else target.rest = Number(raw);
 }
 
+// Cabeçalho do biset, botão de separar e botão de juntar com o exercício de baixo (rotina e treino usam os mesmos).
+const letter = (i) => String.fromCharCode(65 + i);
+const blockRestLabel = (size) => `Descanso depois do ${SS.blockName(size).toLowerCase()}`.replace('do série', 'da série');
+function blockHead(size, act, attrs) {
+  return `<div class="ss-head"><span class="ss-tag">${ICON.link}${SS.blockName(size)}</span><small>um seguido do outro, sem descanso</small>
+    <button class="btn ghost sm" data-act="${act}" ${attrs}>Separar</button></div>`;
+}
+function joinButton(size, act, attrs) {
+  return `<button class="join" data-act="${act}" ${attrs}>${ICON.link} Juntar em ${SS.blockName(size).toLowerCase()}</button>`;
+}
+
 function viewRoutine(id) {
   const r = state.routines.find((x) => x.id === id);
   if (!r) return `${header('Rotina', { back: 'rotinas' })}<p class="empty">Rotina não encontrada.</p>`;
-  const items = r.items
-    .map((it, i) => {
+  const itemHtml = (it, i, tag) => {
       const ex = exerciseById(it.exerciseId);
       const g = groupById(ex.group);
       const pr = prOf(it.exerciseId);
       const above = pr && S.beatsPr({ weight: it.weight, reps: it.reps }, pr);
-      return `<div class="card item">
-      <div class="item-head">${thumb(ex)}
+      return `<div class="item">
+      <div class="item-head">${tag ? `<span class="ss-letter">${tag}</span>` : ''}${thumb(ex)}
         ${exTitle(ex, `${esc(g.name)}${ex.equipment ? ` · ${esc(ex.equipment)}` : ''}`)}
         <div class="item-tools">
           <button class="icon-btn sm" data-act="item-move" data-item="${it.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">${ICON.up}</button>
@@ -334,9 +353,20 @@ function viewRoutine(id) {
         </div></div>
       ${prBadge(it.exerciseId)}
       <div class="steppers">${stepper('Séries', it.sets, 'sets', it.id)}${stepper('Reps', it.reps, 'reps', it.id)}${stepper('Carga (kg)', it.weight, 'weight', it.id, showNum(it.weight))}</div>
-      ${restSelect(it.rest, `data-input="item-rest" data-item="${it.id}"`, true)}
+      ${tag ? '' : restSelect(it.rest, `data-input="item-rest" data-item="${it.id}"`, true)}
       ${above ? `<p class="hint gold">Acima do seu PR. Bate isso no treino e ganha a medalha 🏅</p>` : ''}
     </div>`;
+  };
+  const blocks = SS.blocksOf(r.items);
+  const items = blocks
+    .map((b, bi) => {
+      const first = b[0].item;
+      const card =
+        b.length === 1
+          ? `<div class="card">${itemHtml(first, b[0].index, '')}</div>`
+          : `<div class="card ss">${blockHead(b.length, 'item-split', `data-item="${first.id}"`)}${b.map((x, k) => itemHtml(x.item, x.index, letter(k))).join('')}
+      ${restSelect(first.rest, `data-input="item-rest" data-item="${first.id}"`, true, blockRestLabel(b.length))}</div>`;
+      return card + (blocks[bi + 1] ? joinButton(b.length + blocks[bi + 1].length, 'item-join', `data-item="${first.id}"`) : '');
     })
     .join('');
   return `${header('Editar rotina', { back: 'rotinas' })}
@@ -345,6 +375,11 @@ function viewRoutine(id) {
   <button class="btn ghost big" data-act="routine-add" data-id="${r.id}">+ Adicionar exercícios</button>
   <div class="row-btns"><button class="btn danger" data-act="routine-delete" data-id="${r.id}">Excluir rotina</button>
   <button class="btn primary" data-act="start-workout" data-id="${r.id}" ${r.items.length ? '' : 'disabled'}>Iniciar treino</button></div>`;
+}
+
+// No biset as voltas são as mesmas para todos os exercícios.
+function setRounds(r, it, n) {
+  for (const { item } of SS.blockAt(r.items, r.items.indexOf(it))) item.sets = clamp(n, 1, 20);
 }
 
 const currentRoutine = () => state.routines.find((x) => x.id === route().id);
@@ -357,7 +392,7 @@ function openPicker(onDone, preselected = []) {
     `<div class="sheet tall"><div class="sheet-head"><h3>Acervo de exercícios</h3><button class="icon-btn" data-act="close-modal" aria-label="Fechar">${ICON.close}</button></div>
     <div class="sheet-body"><input class="search" placeholder="Buscar exercício..." data-input="picker-q" autocomplete="off">
     <div class="chips" id="picker-chips"></div><div id="picker-list"></div></div>
-    <div class="sheet-foot"><button class="btn ghost" data-act="custom-new" data-from="picker">Criar exercício</button><button class="btn primary" data-act="picker-done" id="picker-done">Adicionar</button></div></div>`,
+    <div class="sheet-foot wrap"><button class="btn ghost" data-act="picker-ss" id="picker-ss" hidden></button><button class="btn ghost" data-act="custom-new" data-from="picker">Criar exercício</button><button class="btn primary" data-act="picker-done" id="picker-done">Adicionar</button></div></div>`,
     { onClose: () => (picker = null) },
   );
   renderPicker();
@@ -365,13 +400,20 @@ function openPicker(onDone, preselected = []) {
 
 function filterExercises(q, group) {
   const words = normalizeText(q).split(/\s+/).filter(Boolean);
-  return allExercises().filter((e) => {
+  const phrase = words.join(' ');
+  // nome igual ao digitado primeiro, depois nome com as mesmas palavras, por último outros nomes/equipamento
+  const rank = (e) => {
+    const name = normalizeText(e.name);
+    return name.includes(phrase) ? 0 : words.every((w) => name.includes(w)) ? 1 : 2;
+  };
+  const found = allExercises().filter((e) => {
     if (group && e.group !== group) return false;
     if (!words.length) return true;
     // "polia" e "cabo" são o mesmo equipamento; busca por palavras, em qualquer ordem
-    const hay = normalizeText(`${e.name} ${e.equipment || ''}`).replace(/\bcabo\b/g, 'cabo polia').replace(/\bpolia\b/g, 'polia cabo');
+    const hay = normalizeText(`${e.name} ${e.equipment || ''} ${e.aliases || ''} ${groupById(e.group).name}`).replace(/\bcabo\b/g, 'cabo polia').replace(/\bpolia\b/g, 'polia cabo');
     return words.every((w) => hay.includes(w));
   });
+  return words.length ? found.sort((a, b) => rank(a) - rank(b)) : found;
 }
 function normalizeText(s) {
   return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -401,27 +443,39 @@ function renderPicker() {
   const btn = $('#picker-done');
   btn.textContent = n ? `Adicionar (${n})` : 'Adicionar';
   btn.disabled = !n;
+  const ssBtn = $('#picker-ss');
+  ssBtn.hidden = n < 2;
+  ssBtn.innerHTML = `${ICON.link} Adicionar como ${SS.blockName(n).toLowerCase()}`;
 }
 
-function addToRoutine(routineId, ids) {
+function finishPicker(asBlock) {
+  const ids = [...picker.selected];
+  const cb = picker.onDone;
+  closeModal();
+  cb(ids, asBlock);
+}
+
+function addToRoutine(routineId, ids, asBlock) {
   const r = state.routines.find((x) => x.id === routineId);
   if (!r) return;
+  const ss = asBlock ? { ss: uid() } : {};
   for (const exId of ids) {
     const last = S.lastSession(state.workouts, exId);
-    r.items.push({ id: uid(), exerciseId: exId, sets: 3, reps: last ? last.bestReps : 10, weight: last ? last.maxWeight : 0 });
+    r.items.push({ id: uid(), exerciseId: exId, sets: 3, reps: last ? last.bestReps : 10, weight: last ? last.maxWeight : 0, ...ss });
   }
   save();
   render();
 }
 
-function addToWorkout(ids) {
+function addToWorkout(ids, asBlock) {
   const w = state.activeWorkout;
   if (!w) return;
+  const ss = asBlock ? { ss: uid() } : {};
   for (const exId of ids) {
     const last = S.lastSession(state.workouts, exId);
     const weight = last ? last.maxWeight : 0;
     const reps = last ? last.bestReps : 10;
-    w.entries.push({ exerciseId: exId, sets: Array.from({ length: 3 }, () => ({ weight, reps, done: false, pr: false })) });
+    w.entries.push({ exerciseId: exId, sets: Array.from({ length: 3 }, () => newSet(weight, reps)), ...ss });
   }
   save();
   render();
@@ -467,40 +521,64 @@ function saveCustom() {
 function viewWorkout() {
   const w = state.activeWorkout;
   if (!w) return `${header('Treino')}<p class="empty">Nenhum treino em andamento.</p><button class="btn primary big" data-act="start-pick">Iniciar treino</button>`;
-  const total = w.entries.reduce((a, e) => a + e.sets.length, 0);
-  const done = w.entries.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
+  const sets = w.entries.flatMap((e) => e.sets);
+  const total = sets.length;
+  const done = sets.filter((s) => s.done).length;
+  const failed = sets.filter((s) => s.failed).length;
   const mins = Math.max(0, Math.floor((now() - new Date(w.startedAt)) / 60000));
 
-  const entries = w.entries
-    .map((e, ei) => {
-      const ex = exerciseById(e.exerciseId);
-      const g = groupById(ex.group);
-      const last = S.lastSession(state.workouts, e.exerciseId);
-      const prToday = e.sets.some((s) => s.done && s.pr);
-      const rows = e.sets
-        .map(
-          (s, si) => `<div class="set-row ${s.done ? 'done' : ''} ${s.pr ? 'is-pr' : ''}">
-        <span class="set-n">${s.pr ? medalSvg(22) : si + 1}</span>
-        <input class="set-in" inputmode="decimal" data-input="set-weight" data-e="${ei}" data-s="${si}" value="${showNum(s.weight)}" aria-label="Carga"><span class="unit">kg</span>
-        <input class="set-in" inputmode="numeric" data-input="set-reps" data-e="${ei}" data-s="${si}" value="${s.reps}" aria-label="Repetições"><span class="unit">reps</span>
-        <button class="check ${s.done ? 'on' : ''}" data-act="set-done" data-e="${ei}" data-s="${si}" aria-label="Série feita">${ICON.check}</button></div>`,
-        )
-        .join('');
-      return `<div class="card entry ${prToday ? 'pr-today' : ''}">
-      <div class="item-head">${thumb(ex)}
-        ${exTitle(ex, last ? `Última vez: ${last.sets.map((s) => `${showNum(s.weight)}×${s.reps}`).join(', ')}` : 'Primeira vez nesse exercício')}
+  const head = (e, ei, tag) => {
+    const ex = exerciseById(e.exerciseId);
+    const last = S.lastAttempt(state.workouts, e.exerciseId);
+    const prToday = e.sets.some((s) => s.done && s.pr);
+    return `<div class="item-head">${tag ? `<span class="ss-letter">${tag}</span>` : ''}${thumb(ex)}
+        ${exTitle(ex, last ? `Última vez: ${last.sets.map(setText).join(', ')}` : 'Primeira vez nesse exercício')}
         <button class="icon-btn sm danger" data-act="entry-remove" data-e="${ei}" aria-label="Remover exercício">${ICON.trash}</button></div>
-      ${prToday ? '<div class="pr-line has-medal">' + medalSvg(22) + '<span><b>PR batido hoje!</b></span></div>' : prBadge(e.exerciseId)}
-      ${restSelect(e.rest, `data-input="entry-rest" data-e="${ei}"`, true)}
-      <div class="set-list">${rows}</div>
-      <div class="row-btns tight"><button class="btn ghost sm" data-act="set-remove" data-e="${ei}" ${e.sets.length <= 1 ? 'disabled' : ''}>− Série</button><button class="btn ghost sm" data-act="set-add" data-e="${ei}">+ Série</button></div>
+      ${prToday ? '<div class="pr-line has-medal">' + medalSvg(22) + '<span><b>PR batido hoje!</b></span></div>' : prBadge(e.exerciseId)}`;
+  };
+  const row = (e, ei, si, label, isNext = false) => {
+    const s = e.sets[si];
+    return `<div class="set-row ${s.done ? 'done' : ''} ${s.failed ? 'failed' : ''} ${s.pr ? 'is-pr' : ''} ${isNext ? 'next' : ''}">
+        <span class="set-n">${s.pr ? medalSvg(22) : label}</span>
+        <input class="set-in" inputmode="decimal" data-input="set-weight" data-e="${ei}" data-s="${si}" value="${showNum(s.weight)}" aria-label="Carga em kg">
+        <input class="set-in" inputmode="numeric" data-input="set-reps" data-e="${ei}" data-s="${si}" value="${s.reps}" aria-label="Repetições">
+        <button class="check fail ${s.failed ? 'on' : ''}" data-act="set-fail" data-e="${ei}" data-s="${si}" aria-label="Falhei nessa série" aria-pressed="${s.failed ? 'true' : 'false'}">${ICON.fail}</button>
+        <button class="check ${s.done ? 'on' : ''}" data-act="set-done" data-e="${ei}" data-s="${si}" aria-label="Série feita" aria-pressed="${s.done ? 'true' : 'false'}">${ICON.check}</button></div>`;
+  };
+  const setHead = '<div class="set-head"><span></span><span>kg</span><span>reps</span><span>falhei</span><span>feita</span></div>';
+
+  const blocks = SS.blocksOf(w.entries);
+  const entries = blocks
+    .map((b, bi) => {
+      const { item: first, index: fi } = b[0];
+      const isBlock = b.length > 1;
+      const rounds = Math.max(...b.map((x) => x.item.sets.length));
+      let rows = '';
+      let nextFound = false;
+      for (let si = 0; si < rounds; si++) {
+        if (isBlock) rows += `<div class="round">Série ${si + 1}</div>`;
+        b.forEach(({ item: e, index }, k) => {
+          if (!e.sets[si]) return;
+          const isNext = isBlock && !nextFound && SS.isPending(e.sets[si]);
+          if (isNext) nextFound = true;
+          rows += row(e, index, si, isBlock ? letter(k) : si + 1, isNext);
+        });
+      }
+      const prToday = b.some((x) => x.item.sets.some((s) => s.done && s.pr));
+      const card = `<div class="card entry ${isBlock ? 'ss' : ''} ${prToday ? 'pr-today' : ''}">
+      ${isBlock ? blockHead(b.length, 'entry-split', `data-e="${fi}"`) : ''}
+      ${b.map((x, k) => `<div class="item">${head(x.item, x.index, isBlock ? letter(k) : '')}</div>`).join('')}
+      ${restSelect(first.rest, `data-input="entry-rest" data-e="${fi}"`, true, isBlock ? blockRestLabel(b.length) : undefined)}
+      <div class="set-list">${setHead}${rows}</div>
+      <div class="row-btns tight"><button class="btn ghost sm" data-act="set-remove" data-e="${fi}" ${rounds <= 1 ? 'disabled' : ''}>− Série</button><button class="btn ghost sm" data-act="set-add" data-e="${fi}">+ Série</button></div>
     </div>`;
+      return card + (blocks[bi + 1] ? joinButton(b.length + blocks[bi + 1].length, 'entry-join', `data-e="${fi}"`) : '');
     })
     .join('');
 
   return `${header(esc(w.routineName), { back: '' })}
-  <div class="workout-meta"><span id="elapsed">${mins} min</span><span>${done}/${total} séries</span></div>
-  <div class="progress"><div style="width:${total ? (done / total) * 100 : 0}%"></div></div>
+  <div class="workout-meta"><span id="elapsed">${mins} min</span><span>${done}/${total} séries${failText(failed)}</span></div>
+  <div class="progress"><div style="width:${total ? (done / total) * 100 : 0}%"></div><div class="failed" style="width:${total ? (failed / total) * 100 : 0}%"></div></div>
   ${entries || '<p class="empty">Adicione exercícios pra começar.</p>'}
   <button class="btn ghost big" data-act="workout-add">+ Adicionar exercício</button>
   <div class="row-btns"><button class="btn danger" data-act="workout-discard">Descartar</button><button class="btn primary" data-act="workout-finish">Finalizar treino</button></div>`;
@@ -515,38 +593,53 @@ function readSetInputs(ei, si) {
   return s;
 }
 
-function toggleSet(ei, si) {
-  const e = state.activeWorkout.entries[ei];
+// status: 'done' (série completa) ou 'failed' (tentou e não fechou). Tocar de novo no mesmo botão desmarca.
+function markSet(ei, si, status) {
+  const { entries } = state.activeWorkout;
+  const e = entries[ei];
   const s = readSetInputs(ei, si);
-  if (s.done) {
-    s.done = false;
+  if (s[status]) {
+    s[status] = false;
     s.pr = false;
     save();
     return render();
   }
-  if (s.reps <= 0) return toast('Coloque quantas repetições você fez');
+  if (status === 'done' && s.reps <= 0) return toast('Coloque quantas repetições você fez');
+  const wasPending = SS.isPending(s);
   const prBefore = prOf(e.exerciseId);
-  const isPr = S.isLivePr(prBefore, e.sets.filter((x) => x.done), s);
-  s.done = true;
+  const isPr = status === 'done' && S.isLivePr(prBefore, e.sets.filter((x) => x.done), s);
+  s.done = status === 'done';
+  s.failed = status === 'failed';
   s.pr = isPr;
-  // a próxima série ainda não feita herda carga/reps, se estiver igual ao planejado
   save();
   render();
-  const restSec = S.restSecondsFor(e, state.settings.restSeconds);
-  if (restSec > 0) startRest(restSec);
-  else stopRest();
+  // trocar feita por falha (ou o contrário) é só correção: não mexe no descanso
+  if (wasPending) {
+    const next = SS.nextInRound(entries, ei, si);
+    const restSec = S.restSecondsFor(e, state.settings.restSeconds);
+    if (next === null && restSec > 0) startRest(restSec);
+    else stopRest();
+    const nextMsg = next === null ? '' : `Sem descanso: ${exerciseById(entries[next].exerciseId).name}`;
+    if (s.failed) toast(nextMsg ? `Falha anotada. ${nextMsg}` : 'Falha anotada. Ajuste as reps que conseguiu.');
+    else if (nextMsg) toast(nextMsg);
+  }
   if (isPr) celebrate(exerciseById(e.exerciseId), s, prBefore);
 }
 
 async function finishWorkout() {
   const w = state.activeWorkout;
-  const total = w.entries.reduce((a, e) => a + e.sets.length, 0);
-  const done = w.entries.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
-  if (!done) return toast('Marque pelo menos uma série como feita');
-  const pending = total - done;
+  const sets = w.entries.flatMap((e) => e.sets);
+  if (!sets.some((s) => s.done)) return toast('Marque pelo menos uma série como feita');
+  const pending = sets.filter(SS.isPending).length;
+  const failed = sets.filter((s) => s.failed).length;
   const res = await confirmModal(
     'Finalizar treino?',
-    pending ? `${pending} série${pending > 1 ? 's' : ''} sem marcar ${pending > 1 ? 'serão descartadas' : 'será descartada'}.` : 'Todas as séries feitas. Mandou bem!',
+    [
+      failed ? `${failed} série${failed > 1 ? 's' : ''} com falha não ${failed > 1 ? 'contam como completas' : 'conta como completa'}.` : '',
+      pending ? `${pending} série${pending > 1 ? 's' : ''} sem marcar ${pending > 1 ? 'serão descartadas' : 'será descartada'}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || 'Todas as séries feitas. Mandou bem!',
     'Finalizar',
     { checkbox: w.routineId ? 'Atualizar as cargas da rotina com o que fiz hoje' : null },
   );
@@ -559,9 +652,16 @@ async function finishWorkout() {
     startedAt: w.startedAt,
     finishedAt: new Date().toISOString(),
     entries: w.entries
-      .map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => s.done).map((s) => ({ weight: s.weight, reps: s.reps, done: true })) }))
+      .map((e) => ({
+        exerciseId: e.exerciseId,
+        ss: e.ss,
+        sets: e.sets
+          .filter((s) => !SS.isPending(s))
+          .map((s) => (s.failed ? { weight: s.weight, reps: s.reps, done: false, failed: true } : { weight: s.weight, reps: s.reps, done: true })),
+      }))
       .filter((e) => e.sets.length),
   };
+  SS.dropSingles(finished.entries);
   const medals = S.medalsForWorkout(finished, state.workouts);
   state.workouts.push(finished);
   for (const m of medals) state.medals.push({ ...m, id: uid(), date: finished.finishedAt, workoutId: finished.id });
@@ -583,14 +683,13 @@ async function finishWorkout() {
 }
 
 function showSummary(wk, medals) {
-  const sets = wk.entries.reduce((a, e) => a + e.sets.length, 0);
-  const vol = wk.entries.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.weight * s.reps, 0), 0);
+  const t = S.workoutTotals(wk);
   const mins = Math.max(1, Math.round((new Date(wk.finishedAt) - new Date(wk.startedAt)) / 60000));
   const st = S.weeklyStreak(state.workouts, state.settings.weeklyGoal, now());
   openModal(
     sheet(
       'Treino concluído 💪',
-      `<div class="tiles"><div class="tile"><b>${mins}</b><small>min</small></div><div class="tile"><b>${sets}</b><small>séries</small></div><div class="tile"><b>${fmtInt(vol)}</b><small>kg de volume</small></div></div>
+      `<div class="tiles"><div class="tile"><b>${mins}</b><small>min</small></div><div class="tile"><b>${t.sets}</b><small>séries</small></div>${t.failed ? `<div class="tile failed"><b>${t.failed}</b><small>falha${t.failed > 1 ? 's' : ''}</small></div>` : ''}<div class="tile"><b>${fmtInt(t.volume)}</b><small>kg de volume</small></div></div>
       <p class="streak-msg center">${ICON.fire.replace('width="56" height="56"', 'width="22" height="22"')} ${st.thisWeekCount}/${st.goal} treinos na semana${
         st.thisWeekMet ? ` · sequência de ${st.current} semana${st.current === 1 ? '' : 's'}!` : ` · falta${st.goal - st.thisWeekCount > 1 ? 'm' : ''} ${st.goal - st.thisWeekCount} pra bater a meta`
       }</p>
@@ -613,11 +712,12 @@ function showSummary(wk, medals) {
 function workoutDetail(id) {
   const wk = state.workouts.find((x) => x.id === id);
   if (!wk) return;
-  const body = wk.entries
-    .map((e) => {
+  const exHtml = (e) => {
       const hasMedal = state.medals.some((m) => m.workoutId === wk.id && m.exerciseId === e.exerciseId);
-      return `<div class="detail-ex"><b>${hasMedal ? medalSvg(18) + ' ' : ''}${esc(exerciseById(e.exerciseId).name)}</b><small>${e.sets.map((s) => `${showNum(s.weight)} kg × ${s.reps}`).join(' · ')}</small></div>`;
-    })
+      return `<div class="detail-ex"><b>${hasMedal ? medalSvg(18) + ' ' : ''}${esc(exerciseById(e.exerciseId).name)}</b><small>${e.sets.map((s) => (s.failed ? `<s class="failed">${showNum(s.weight)} kg × ${s.reps}</s> falhou` : `${showNum(s.weight)} kg × ${s.reps}`)).join(' · ')}</small></div>`;
+  };
+  const body = SS.blocksOf(wk.entries)
+    .map((b) => (b.length > 1 ? `<div class="detail-ss"><span class="ss-tag">${ICON.link}${SS.blockName(b.length)}</span>${b.map((x) => exHtml(x.item)).join('')}</div>` : exHtml(b[0].item)))
     .join('');
   openModal(
     sheet(
@@ -845,7 +945,7 @@ function viewExercise(id) {
     ${
       pr
         ? `<div class="pr-hero ${m ? 'gold' : ''}">${m ? medalSvg(48) : '<span class="pr-tag big">PR</span>'}<div><b>${esc(S.formatPr(pr))}</b><small>${fmtDay(pr.date)}${m ? ` · medalha some em ${S.medalExpiresInDays(m, now(), state.settings.medalDays)} dia(s)` : ''}</small></div></div>`
-        : '<p class="muted">Você ainda não fez esse exercício.</p>'
+        : '<p class="muted">Nenhuma série completa desse exercício ainda.</p>'
     }
     <button class="btn ghost big" data-act="go" data-to="evolucao/${esc(id)}">Ver evolução</button>
   </div>`;
@@ -870,12 +970,12 @@ const METRICS = { maxWeight: ['Carga máxima', 'kg'], est1rm: ['1RM estimado', '
 
 function viewEvolution(id) {
   const fin = finishedWorkouts();
-  const trained = [...new Set(fin.flatMap((w) => w.entries.map((e) => e.exerciseId)))];
+  const trained = [...new Set(fin.flatMap((w) => w.entries.filter((e) => S.bestSetOf(e.sets)).map((e) => e.exerciseId)))];
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
   const thisMonth = fin.filter((w) => new Date(w.finishedAt) >= monthStart).length;
-  const volume = fin.reduce((a, w) => a + w.entries.reduce((b, e) => b + e.sets.reduce((c, s) => c + s.weight * s.reps, 0), 0), 0);
+  const volume = fin.reduce((a, w) => a + S.workoutTotals(w).volume, 0);
 
   const options = trained
     .map((x) => exerciseById(x))
@@ -908,9 +1008,9 @@ function viewEvolution(id) {
         <h3 class="sec">Histórico</h3>
         ${[...hist]
           .reverse()
-          .map((h) => `<div class="hist-row"><span>${fmtDay(h.date)}</span><span>${h.sets.map((s) => `${showNum(s.weight)}×${s.reps}`).join(', ')}</span></div>`)
+          .map((h) => `<div class="hist-row"><span>${fmtDay(h.date)}</span><span>${h.sets.map(setText).join(', ')}</span></div>`)
           .join('')}`
-          : '<p class="empty">Você ainda não fez esse exercício. Quando registrar um treino com ele, o PR e o gráfico aparecem aqui.</p>'
+          : '<p class="empty">Nenhuma série completa desse exercício ainda. Quando completar a primeira, o PR e o gráfico aparecem aqui.</p>'
       }
       ${ex.custom && !used ? `<button class="btn danger sm" data-act="custom-delete" data-id="${esc(ex.id)}">Excluir exercício</button>` : ''}
     </div>`;
@@ -1073,7 +1173,7 @@ const ACTIONS = {
   'new-routine': () => newRoutine(),
   'routine-add': (el) => {
     const rid = el.dataset.id;
-    openPicker((ids) => addToRoutine(rid, ids));
+    openPicker((ids, asBlock) => addToRoutine(rid, ids, asBlock));
   },
   'routine-delete': async (el) => {
     const r = state.routines.find((x) => x.id === el.dataset.id);
@@ -1089,7 +1189,7 @@ const ACTIONS = {
     if (!it) return;
     const d = Number(el.dataset.delta);
     const f = el.dataset.field;
-    if (f === 'sets') it.sets = clamp(it.sets + d, 1, 20);
+    if (f === 'sets') setRounds(r, it, it.sets + d);
     if (f === 'reps') it.reps = clamp(it.reps + d, 1, 100);
     if (f === 'weight') it.weight = clamp(S.round1(it.weight + d), 0, 1000);
     save();
@@ -1098,15 +1198,28 @@ const ACTIONS = {
   'item-move': (el) => {
     const r = currentRoutine();
     const i = r.items.findIndex((x) => x.id === el.dataset.item);
-    const j = i + Number(el.dataset.dir);
-    if (i < 0 || j < 0 || j >= r.items.length) return;
-    [r.items[i], r.items[j]] = [r.items[j], r.items[i]];
+    SS.moveInList(r.items, i, Number(el.dataset.dir));
+    save();
+    render();
+  },
+  'item-join': (el) => {
+    const r = currentRoutine();
+    const joined = SS.joinWithNext(r.items, r.items.findIndex((x) => x.id === el.dataset.item), uid());
+    const rounds = Math.max(...joined.map((x) => x.sets));
+    for (const it of joined) it.sets = rounds;
+    save();
+    render();
+  },
+  'item-split': (el) => {
+    const r = currentRoutine();
+    SS.splitBlock(r.items, r.items.findIndex((x) => x.id === el.dataset.item));
     save();
     render();
   },
   'item-remove': (el) => {
     const r = currentRoutine();
     r.items = r.items.filter((x) => x.id !== el.dataset.item);
+    SS.dropSingles(r.items);
     save();
     render();
   },
@@ -1120,12 +1233,8 @@ const ACTIONS = {
     picker.group = el.dataset.group;
     renderPicker();
   },
-  'picker-done': () => {
-    const ids = [...picker.selected];
-    const cb = picker.onDone;
-    closeModal();
-    cb(ids);
-  },
+  'picker-done': () => finishPicker(false),
+  'picker-ss': () => finishPicker(true),
   'custom-new': (el) => openCustomForm(el.dataset.from === 'picker'),
   'custom-save': () => saveCustom(),
   'custom-delete': async (el) => {
@@ -1134,29 +1243,43 @@ const ACTIONS = {
     save();
     go('exercicios');
   },
-  'set-done': (el) => toggleSet(Number(el.dataset.e), Number(el.dataset.s)),
+  'set-done': (el) => markSet(Number(el.dataset.e), Number(el.dataset.s), 'done'),
+  'set-fail': (el) => markSet(Number(el.dataset.e), Number(el.dataset.s), 'failed'),
   'set-add': (el) => {
-    const e = state.activeWorkout.entries[Number(el.dataset.e)];
-    const lastSet = e.sets[e.sets.length - 1] || { weight: 0, reps: 10 };
-    e.sets.push({ weight: lastSet.weight, reps: lastSet.reps, done: false, pr: false });
+    for (const { item: e } of SS.blockAt(state.activeWorkout.entries, Number(el.dataset.e))) {
+      const lastSet = e.sets[e.sets.length - 1];
+      e.sets.push(newSet(lastSet.weight, lastSet.reps));
+    }
     save();
     render();
   },
   'set-remove': (el) => {
-    const e = state.activeWorkout.entries[Number(el.dataset.e)];
-    if (e.sets.length > 1) e.sets.pop();
+    const block = SS.blockAt(state.activeWorkout.entries, Number(el.dataset.e));
+    const rounds = Math.max(...block.map((x) => x.item.sets.length));
+    if (rounds > 1) for (const { item: e } of block) if (e.sets.length === rounds) e.sets.pop();
+    save();
+    render();
+  },
+  'entry-join': (el) => {
+    SS.joinWithNext(state.activeWorkout.entries, Number(el.dataset.e), uid());
+    save();
+    render();
+  },
+  'entry-split': (el) => {
+    SS.splitBlock(state.activeWorkout.entries, Number(el.dataset.e));
     save();
     render();
   },
   'entry-remove': async (el) => {
     const ei = Number(el.dataset.e);
     const e = state.activeWorkout.entries[ei];
-    if (e.sets.some((s) => s.done) && !(await confirmModal('Remover exercício?', 'As séries marcadas dele serão perdidas.', 'Remover', { danger: true }))) return;
+    if (e.sets.some((s) => !SS.isPending(s)) && !(await confirmModal('Remover exercício?', 'As séries marcadas dele serão perdidas.', 'Remover', { danger: true }))) return;
     state.activeWorkout.entries.splice(ei, 1);
+    SS.dropSingles(state.activeWorkout.entries);
     save();
     render();
   },
-  'workout-add': () => openPicker((ids) => addToWorkout(ids)),
+  'workout-add': () => openPicker((ids, asBlock) => addToWorkout(ids, asBlock)),
   'workout-finish': () => finishWorkout(),
   'workout-discard': async () => {
     if (!(await confirmModal('Descartar treino?', 'Nada desse treino será salvo.', 'Descartar', { danger: true }))) return;
@@ -1244,7 +1367,7 @@ document.addEventListener('change', async (ev) => {
     const it = r && r.items.find((x) => x.id === el.dataset.item);
     if (!it) return;
     const f = el.dataset.field;
-    if (f === 'sets') it.sets = clamp(Math.round(num(el.value)) || 1, 1, 20);
+    if (f === 'sets') setRounds(r, it, Math.round(num(el.value)) || 1);
     if (f === 'reps') it.reps = clamp(Math.round(num(el.value)) || 1, 1, 100);
     if (f === 'weight') it.weight = clamp(S.round1(num(el.value)), 0, 1000);
     save();
@@ -1253,15 +1376,17 @@ document.addEventListener('change', async (ev) => {
     const r = currentRoutine();
     const it = r && r.items.find((x) => x.id === el.dataset.item);
     if (!it) return;
-    setRest(it, el.value);
+    for (const { item } of SS.blockAt(r.items, r.items.indexOf(it))) setRest(item, el.value);
     save();
   } else if (kind === 'entry-rest') {
     const w = state.activeWorkout;
-    const e = w.entries[Number(el.dataset.e)];
-    setRest(e, el.value);
-    // a escolha feita no treino fica na rotina para a próxima vez
-    const it = state.routines.find((r) => r.id === w.routineId)?.items.find((x) => x.id === e.itemId);
-    if (it) setRest(it, el.value);
+    const items = state.routines.find((r) => r.id === w.routineId)?.items || [];
+    for (const { item: e } of SS.blockAt(w.entries, Number(el.dataset.e))) {
+      setRest(e, el.value);
+      // a escolha feita no treino fica na rotina para a próxima vez
+      const it = items.find((x) => x.id === e.itemId);
+      if (it) setRest(it, el.value);
+    }
     save();
   } else if (kind === 'default-rest') {
     state.settings.restSeconds = Number(el.value);

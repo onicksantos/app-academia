@@ -19,5 +19,14 @@
  "rosca-scott-halter": [0.2, 8.5],
  "triceps-testa-halter": [5.5, 12.6],
  "leg-press-pes-afastados": [0.2, 6.8],
- "afundo": [0.2, 9.3]
+ "afundo": [0.2, 9.3],
+ "afundo-barra": [0.2, 12.2],
+ "remada-articulada": [0.2, 6.7],
+ "crucifixo-inclinado-polia": [0.2, 12.2],
+ "remada-meadows": [0.2, 7.2],
+ "desenvolvimento-militar": [0.2, 7.4],
+ "nordica-reversa": [6.6, 16.2],
+ "passada-barra": [2.0, 10.2],
+ "supino-polia-sentado": [0.2, 9.2],
+ "puxada-banco-inclinado": [1.2, 13.2]
 }
