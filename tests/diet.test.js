@@ -135,3 +135,14 @@ test('água salva: dado da versão anterior ou estragado não derruba o app', ()
   assert.deepEqual([d.water, d.waterGoal], [{ '2026-12-23': [200] }, null]);
   assert.equal(D.normalizeDiet({ waterGoal: 3000 }).waterGoal, 3000);
 });
+
+test('recompor: 10% abaixo do gasto, com mais proteína que os outros objetivos', () => {
+  const t = D.suggestTargets({ ...man, goal: 'recompor' }, 80, 2026);
+  assert.equal(t.kcal, 2480); // 2759 x 0,9
+  assert.equal(t.p, 176); // 2,2 g por kg
+  assert.ok(Math.abs(t.p * 4 + t.c * 4 + t.f * 9 - t.kcal) <= 5);
+  assert.ok(t.kcal > D.suggestTargets({ ...man, goal: 'perder' }, 80, 2026).kcal);
+  const teen = { ...man, born: 2010 };
+  assert.equal(D.suggestTargets({ ...teen, goal: 'recompor' }, 70, 2026).kcal, D.suggestTargets(teen, 70, 2026).kcal);
+  assert.equal(D.normalizeDiet({ profile: { ...man, goal: 'recompor' } }).profile.goal, 'recompor');
+});

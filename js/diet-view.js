@@ -169,7 +169,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     ${
       target
         ? `<h2 class="sec">Sua meta</h2><div class="card">
-      ${!manual && target.spend ? `<p class="muted small">Gasto estimado: ${fmtInt(target.spend)} kcal por dia.${young && p.goal === 'perder' ? ' Para menores de 18 anos o app não calcula perda de peso; procure um nutricionista.' : ''}</p>` : ''}
+      ${!manual && target.spend ? `<p class="muted small">Gasto estimado: ${fmtInt(target.spend)} kcal por dia.${young && ['perder', 'recompor'].includes(p.goal) ? ' Para menores de 18 anos o app não calcula meta abaixo do gasto; procure um nutricionista.' : ''}</p>${p.goal === 'recompor' ? `<p class="muted small">Recompor é perder gordura e ganhar músculo ao mesmo tempo. A meta usa ${young ? '' : '10% menos calorias que o gasto e '}proteína alta, e só funciona junto com treino de força. O peso muda pouco: acompanhe pelas fotos e pelas cargas.</p>` : ''}` : ''}
       ${manual ? '<p class="muted small">Meta definida por você.</p>' : ''}`
         : '<h2 class="sec">Ou digite a sua</h2><div class="card">'
     }

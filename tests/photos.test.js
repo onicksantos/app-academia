@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { photoReminder, sortPhotos, weightNear } from '../js/photos.js';
+import { photoReminder, reminderAt, sortPhotos, weightNear } from '../js/photos.js';
 
 const p = (date, addedAt = 0) => ({ date, addedAt });
 
@@ -28,4 +28,8 @@ test('peso da foto: o mais próximo, até 7 dias antes', () => {
   assert.equal(weightNear(w, '2026-12-17'), 82);
   assert.equal(weightNear(w, '2026-12-09'), null);
   assert.equal(weightNear(w, '2027-01-15'), null);
+});
+
+test('notificação: 9h do 15º dia depois da última foto', () => {
+  assert.equal(reminderAt([p('2026-12-01'), p('2026-12-23')]), new Date(2027, 0, 7, 9).getTime());
 });

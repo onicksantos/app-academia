@@ -16,6 +16,8 @@ export const ACTIVITIES = [
 ];
 export const GOALS = [
   { id: 'perder', name: 'Perder gordura', factor: 0.8, protein: 2 },
+  // Déficit pequeno com proteína alta: o corpo usa gordura e ainda tem com o que construir músculo.
+  { id: 'recompor', name: 'Recompor (gordura e músculo)', factor: 0.9, protein: 2.2 },
   { id: 'manter', name: 'Manter o peso', factor: 1, protein: 1.8 },
   { id: 'ganhar', name: 'Ganhar massa', factor: 1.1, protein: 1.8 },
 ];
@@ -27,14 +29,15 @@ export function validProfile(p) {
   return !!p && ['m', 'f'].includes(p.sex) && Number.isInteger(p.born) && within(p.height, LIMITS.height) && !!byId(ACTIVITIES, p.activity) && !!byId(GOALS, p.goal);
 }
 
-// Mifflin-St Jeor. A meta nunca fica abaixo do metabolismo basal, e menor de 18 anos não recebe meta de perda.
+// Mifflin-St Jeor. A meta nunca fica abaixo do metabolismo basal, e menor de 18 anos não recebe meta abaixo do gasto.
 export function suggestTargets(profile, kg, year) {
   if (!validProfile(profile) || !(kg > 0)) return null;
   const age = year - profile.born;
-  const goal = byId(GOALS, age < 18 && profile.goal === 'perder' ? 'manter' : profile.goal);
+  const goal = byId(GOALS, profile.goal);
+  const factor = age < 18 ? Math.max(1, goal.factor) : goal.factor;
   const basal = 10 * kg + 6.25 * profile.height - 5 * age + (profile.sex === 'm' ? 5 : -161);
   const spend = basal * byId(ACTIVITIES, profile.activity).factor;
-  const kcal = Math.round(Math.max(basal, spend * goal.factor) / 10) * 10;
+  const kcal = Math.round(Math.max(basal, spend * factor) / 10) * 10;
   // Proteína pelo peso, até 35% das calorias; gordura 25%; o resto é carboidrato.
   const p = Math.round(Math.min(goal.protein * kg, (kcal * 0.35) / 4));
   const f = Math.round((kcal * 0.25) / 9);

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: as fotos de progresso não vão para o backup na conta Google. A cópia direta para um celular novo continua completa. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="app_webview/Default/IndexedDB" />
+        <exclude domain="root" path="app_webview/IndexedDB" />
+    </cloud-backup>
+</data-extraction-rules>

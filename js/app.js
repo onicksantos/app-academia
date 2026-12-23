@@ -54,7 +54,7 @@ function medalSvg(size = 40) {
 }
 
 // ---------- atualização automática (só no app instalado) ----------
-const { LiveUpdate, Backup, RestTimer } = window.Capacitor?.Plugins || {};
+const { LiveUpdate, Backup, RestTimer, PhotoReminder } = window.Capacitor?.Plugins || {};
 const APK_URL = 'https://github.com/onicksantos/app-academia/releases/latest';
 const CHECK_EVERY_MS = 30 * 60000;
 let update = { state: 'CURRENT', version: APP_VERSION }; // CHECKING, CURRENT, READY, NEEDS_APK ou ERROR
@@ -986,7 +986,7 @@ async function sendRestSound() {
 function setNotify(on) {
   if (on === notifyOn) return;
   notifyOn = on;
-  if (route().name === 'ajustes') render();
+  if (['ajustes', 'peso'].includes(route().name)) render();
 }
 // O descanso pode mudar fora daqui: pelos botões da notificação ou com o app fechado e aberto de novo.
 function followRest(s) {
@@ -1258,12 +1258,22 @@ let photos = null; // null enquanto não carregou, para não lembrar à toa
 let newPhoto = null; // foto escolhida e ainda não salva: { blob, url }
 
 async function startPhotos() {
+  // Toque na notificação do lembrete
+  PhotoReminder?.addListener('open', () => go('peso'));
   try {
     photos = await Photos.loadPhotos();
+    syncPhotoReminder();
     if (['', 'peso'].includes(route().name)) render();
   } catch {
     // sem armazenamento de fotos neste navegador: o resto do app segue normal
   }
+}
+
+// No APK quem avisa com o app fechado é o Android; aqui só se informa a data.
+function syncPhotoReminder() {
+  if (!PhotoReminder) return;
+  if (photos.length) PhotoReminder.set({ due: Photos.reminderAt(photos) });
+  else PhotoReminder.clear();
 }
 
 function photoBanner() {
@@ -1285,6 +1295,7 @@ function photoSection() {
   return `<h2 class="sec">Fotos de progresso</h2>
   <div class="card">
     <p class="${r.due && r.days !== null ? '' : 'muted'} small">${when}</p>
+    ${PhotoReminder && !notifyOn ? '<p class="muted small">As notificações do app estão desligadas: o lembrete só aparece aqui dentro.</p><button class="btn ghost sm" data-act="rest-notify">Ligar notificações</button>' : ''}
     ${photos.length ? `<div class="photo-row">${photos.map((p) => `<button class="photo" data-act="photo-open" data-id="${esc(p.id)}"><img src="${p.url}" alt="Foto de ${photoCaption(p)}" loading="lazy"><small>${photoCaption(p)}</small></button>`).join('')}</div>` : ''}
     <div class="row-btns tight"><label class="btn ghost">Adicionar foto<input type="file" accept="image/*" data-input="photo" hidden></label></div>
     <p class="muted small">As fotos ficam só neste celular e não entram no backup. Guarde as originais na galeria.</p>
@@ -1331,6 +1342,8 @@ async function savePhoto() {
   closeModal();
   render();
   toast('Foto salva');
+  syncPhotoReminder();
+  if (PhotoReminder) setNotify((await RestTimer.askNotifications()).notifications);
 }
 
 function openPhoto(id) {
@@ -1353,6 +1366,7 @@ async function removePhoto(id) {
   }
   URL.revokeObjectURL(photos.find((p) => p.id === id).url);
   photos = photos.filter((p) => p.id !== id);
+  syncPhotoReminder();
   render();
   toast('Foto apagada');
 }
@@ -1766,6 +1780,7 @@ const ACTIONS = {
     try {
       await Photos.clearPhotos();
       photos = [];
+      syncPhotoReminder();
     } catch {
       if (photos?.length) return toast('Não consegui apagar as fotos. Tente de novo.');
     }

@@ -16,6 +16,12 @@ export function photoReminder(list, today) {
   return { days, left, due: left === 0 };
 }
 
+// Quando a notificação deve sair: às 9h do dia em que a próxima foto vence.
+export function reminderAt(list) {
+  const d = parseDateKey(sortPhotos(list)[0].date);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + PHOTO_EVERY_DAYS, 9).getTime();
+}
+
 // Peso registrado no dia da foto ou até 7 dias antes; mais velho que isso não representa a foto.
 export function weightNear(bodyweights, date) {
   const near = bodyweights

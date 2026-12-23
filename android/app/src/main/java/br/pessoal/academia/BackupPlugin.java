@@ -11,7 +11,11 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -21,6 +25,15 @@ public class BackupPlugin extends Plugin {
 
     @PluginMethod
     public void save(PluginCall call) {
+        // O Capacitor guarda os dados do pedido no estado da tela enquanto ela está coberta, e o Android derruba
+        // o app se esse estado passar de 1 MB. Por isso o texto espera num arquivo, e não no pedido.
+        try (OutputStream file = new FileOutputStream(pending())) {
+            file.write(call.getString("text", "").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            call.reject("Não consegui preparar o backup", e);
+            return;
+        }
+        call.getData().remove("text");
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("application/json")
@@ -43,15 +56,23 @@ public class BackupPlugin extends Plugin {
             call.resolve(out.put("saved", false));
             return;
         }
-        try (OutputStream file = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+        try (InputStream text = new FileInputStream(pending()); OutputStream file = getContext().getContentResolver().openOutputStream(uri, "wt")) {
             if (file == null) {
                 throw new IOException("Não consegui abrir o arquivo");
             }
-            file.write(call.getString("text", "").getBytes(StandardCharsets.UTF_8));
+            byte[] buffer = new byte[8192];
+            for (int n; (n = text.read(buffer)) > 0;) {
+                file.write(buffer, 0, n);
+            }
         } catch (IOException e) {
             call.reject("Não consegui gravar o backup", e);
             return;
         }
+        pending().delete();
         call.resolve(out.put("saved", true));
+    }
+
+    private File pending() {
+        return new File(getContext().getCacheDir(), "backup.json");
     }
 }
