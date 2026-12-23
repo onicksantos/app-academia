@@ -358,6 +358,9 @@ a.btn { text-decoration: none; color: inherit; }
 .todo .food-open { color: var(--muted); }
 .meal-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .meal-btns .add { color: var(--accent-ink); }
+.water-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.water-btns .btn { padding: 0 2px; min-width: 0; font-size: clamp(12px, 3.9vw, 14px); white-space: nowrap; }
+.water-undo { margin-top: 8px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .stepper-row.qty { margin: 6px 0 14px; }

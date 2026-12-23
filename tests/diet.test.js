@@ -117,3 +117,21 @@ test('dados salvos: antigo ou estragado não derruba o app', () => {
   assert.deepEqual([d.foods, d.meals, d.manual, d.profile], [[], [], null, null]);
   assert.deepEqual(D.normalizeDiet(JSON.parse(JSON.stringify(d))), d);
 });
+
+test('água: meta pelo peso, meta à mão e soma do dia', () => {
+  assert.equal(D.suggestWater(80), 2800);
+  assert.equal(D.suggestWater(0), 2000);
+  const diet = { ...D.emptyDiet(), water: { '2026-12-23': [200, 500, 300] } };
+  assert.equal(D.waterOf(diet, '2026-12-23'), 1000);
+  assert.equal(D.waterOf(diet, '2026-12-22'), 0);
+  assert.equal(D.waterGoalOf(diet, 80), 2800);
+  assert.equal(D.waterGoalOf({ ...diet, waterGoal: 3500 }, 80), 3500);
+});
+
+test('água salva: dado da versão anterior ou estragado não derruba o app', () => {
+  const { water, waterGoal, ...old } = D.emptyDiet();
+  assert.deepEqual(D.normalizeDiet(old), D.emptyDiet());
+  const d = D.normalizeDiet({ water: { '2026-12-23': [200, 'x', -5, 99999], '2026-12-22': [], lixo: [200] }, waterGoal: 'a' });
+  assert.deepEqual([d.water, d.waterGoal], [{ '2026-12-23': [200] }, null]);
+  assert.equal(D.normalizeDiet({ waterGoal: 3000 }).waterGoal, 3000);
+});

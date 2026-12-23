@@ -25,6 +25,8 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
   }
   const dayName = (d) => (d === today() ? 'Hoje' : d === D.shiftDay(today(), -1) ? 'Ontem' : fmtDay(`${d}T12:00`));
 
+  // Campos de número inteiro: "2.500" é dois mil e quinhentos.
+  const whole = (v) => Math.round(num(v.replace(/\.(?=\d{3}(\D|$))/g, '')));
   const round2 = (n) => Math.round(n * 100) / 100;
   const showQtyNum = (n) => String(round2(n)).replace('.', ',');
   const qtyText = (it) => (it.measure ? `${showQtyNum(it.qty)} × ${esc(it.measure)} · ${showNum(it.g)} g` : `${showNum(it.g)} g`);
@@ -43,6 +45,30 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
       ${target ? bar(t.kcal, target.kcal, 'var(--accent)') : ''}
       <div class="macros">${macro('Proteína', 'p', 'var(--blue-ink)')}${macro('Carboidrato', 'c', 'var(--gold-ink)')}${macro('Gordura', 'f', 'var(--red-ink)')}</div>
     </div>`;
+  }
+
+  // ---------- água ----------
+  const liters = (ml) => String(round2(ml / 1000)).replace('.', ',');
+  function waterCard() {
+    const ml = D.waterOf(state.diet, day());
+    const goal = D.waterGoalOf(state.diet, lastKg());
+    return `<div class="card">
+      <div class="meal-head"><h2>Água</h2><span>${liters(ml)} <small class="muted">de ${liters(goal)} L</small></span></div>
+      ${bar(ml, goal, 'var(--blue-ink)')}
+      <p class="muted small">${ml >= goal ? 'Meta de água batida!' : `Faltam ${liters(goal - ml)} L`}</p>
+      <div class="water-btns">${[200, 300, 500].map((n) => `<button class="btn ghost sm" data-act="water-add" data-ml="${n}">+${n} ml</button>`).join('')}<button class="btn ghost sm" data-act="water-other">Outro</button></div>
+      ${ml ? '<button class="btn ghost sm water-undo" data-act="water-undo">Desfazer último</button>' : ''}
+    </div>`;
+  }
+  function addWater(ml) {
+    if (!(ml >= D.LIMITS.water[0] && ml <= D.LIMITS.water[1])) return toast('Digite entre 10 e 3.000 ml');
+    const goal = D.waterGoalOf(state.diet, lastKg());
+    const before = D.waterOf(state.diet, day());
+    state.diet.water[day()] = [...(state.diet.water[day()] || []), ml];
+    save();
+    closeModal();
+    render();
+    if (before < goal && before + ml >= goal) toast('Meta de água batida!');
   }
 
   // ---------- diário ----------
@@ -82,6 +108,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
       <button class="icon-btn next" data-act="diet-day" data-d="1" aria-label="Próximo dia" ${d >= today() ? 'disabled' : ''}>${ICON.back}</button></div>
     ${target ? '' : `<button class="card cta live" data-act="go" data-to="dieta-meta"><span class="pulse"></span><div><b>Defina sua meta diária</b><small>Calorias e proteína pelo seu peso e objetivo.</small></div><span class="cta-go">Definir</span></button>`}
     ${summary(D.totals(list), target)}
+    ${waterCard()}
     ${D.MEALS.map((m) => mealCard(m, list, waiting, before)).join('')}
     ${link('dieta-plano', 'Plano do dia', state.diet.plan.length ? `${plural(state.diet.plan.length, 'item', 'itens')} · ${fmtInt(D.totals(state.diet.plan).kcal)} kcal` : 'Monte sua dieta e só marque o que comeu')}
     ${link('dieta-evolucao', 'Evolução da dieta', 'Calorias e proteína junto com o peso')}
@@ -96,7 +123,8 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
       : t.kcal
         ? `<b>${fmtInt(t.kcal)} kcal hoje</b><small>Defina uma meta para acompanhar</small>`
         : '<b>Contar calorias</b><small>Defina sua meta e registre o que comeu</small>';
-    return `<h2 class="sec">Dieta de hoje</h2><button class="card row-card" data-act="diet-today"><div>${text}</div><span class="cta-go">›</span></button>`;
+    const water = `<small>Água ${liters(D.waterOf(state.diet, today()))} de ${liters(D.waterGoalOf(state.diet, lastKg()))} L</small>`;
+    return `<h2 class="sec">Dieta de hoje</h2><button class="card row-card" data-act="diet-today"><div>${text}${water}</div><span class="cta-go">›</span></button>`;
   }
 
   // ---------- plano ----------
@@ -147,6 +175,12 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     }
       <div class="two">${field('Calorias (kcal)', 'dm-kcal', target?.kcal ?? '')}${field('Proteína (g)', 'dm-p', target?.p ?? '')}${field('Carboidrato (g)', 'dm-c', target?.c ?? '')}${field('Gordura (g)', 'dm-f', target?.f ?? '')}</div>
       <div class="row-btns tight">${manual && p ? '<button class="btn ghost" data-act="diet-auto">Voltar à estimativa</button>' : ''}<button class="btn ghost" data-act="diet-manual">Salvar estes números</button></div>
+    </div>
+    <h2 class="sec">Água</h2>
+    <div class="card">
+      <p class="muted small">${state.diet.waterGoal ? 'Meta definida por você.' : kg ? 'Estimativa de 35 ml por quilo. Acompanha o peso que você registra.' : 'Registre seu peso para o app estimar a sua meta.'}</p>
+      ${field('Meta por dia (ml)', 'dm-water', D.waterGoalOf(state.diet, kg))}
+      <div class="row-btns tight">${state.diet.waterGoal ? '<button class="btn ghost" data-act="water-auto">Voltar à estimativa</button>' : ''}<button class="btn ghost" data-act="water-goal">Salvar meta de água</button></div>
     </div>`;
   }
 
@@ -170,7 +204,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     toast(`Meta: ${fmtInt(targets().kcal)} kcal por dia`);
   }
   function saveManual() {
-    const [kcal, p, c, f] = ['kcal', 'p', 'c', 'f'].map((k) => Math.round(num($(`#dm-${k}`).value)));
+    const [kcal, p, c, f] = ['kcal', 'p', 'c', 'f'].map((k) => whole($(`#dm-${k}`).value));
     if (!(kcal >= D.LIMITS.kcal[0] && kcal <= D.LIMITS.kcal[1])) return toast('Digite entre 1.000 e 7.000 kcal');
     if ([p, c, f].some((v) => v < 0 || v > 1500)) return toast('Confira os gramas');
     state.diet.manual = { kcal, p, c, f };
@@ -356,6 +390,36 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
   const eatPlan = (items) => setEntries([...entries(), ...items.map((it) => copy(it, { plan: it.id }))]);
 
   const actions = {
+    'water-add': (el) => addWater(Number(el.dataset.ml)),
+    'water-other': () =>
+      openModal(
+        sheet(
+          'Outra quantidade',
+          '<label class="field"><span>Quantidade (ml)</span><input id="water-ml" inputmode="numeric" placeholder="750"></label>',
+          '<button class="btn ghost" data-act="close-modal">Cancelar</button><button class="btn primary" data-act="water-save">Adicionar</button>',
+        ),
+      ),
+    'water-save': () => addWater(whole($('#water-ml').value)),
+    'water-undo': () => {
+      const left = state.diet.water[day()].slice(0, -1);
+      if (left.length) state.diet.water[day()] = left;
+      else delete state.diet.water[day()];
+      save();
+      render();
+    },
+    'water-goal': () => {
+      const ml = whole($('#dm-water').value);
+      if (!(ml >= D.LIMITS.waterGoal[0] && ml <= D.LIMITS.waterGoal[1])) return toast('Digite entre 500 e 8.000 ml');
+      state.diet.waterGoal = ml;
+      save();
+      render();
+      toast('Meta de água salva');
+    },
+    'water-auto': () => {
+      state.diet.waterGoal = null;
+      save();
+      render();
+    },
     'diet-today': () => {
       pickedDay = null;
       go('dieta');

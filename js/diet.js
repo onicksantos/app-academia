@@ -19,7 +19,7 @@ export const GOALS = [
   { id: 'manter', name: 'Manter o peso', factor: 1, protein: 1.8 },
   { id: 'ganhar', name: 'Ganhar massa', factor: 1.1, protein: 1.8 },
 ];
-export const LIMITS = { age: [14, 100], height: [120, 230], kcal: [1000, 7000], grams: [0.1, 5000] };
+export const LIMITS = { age: [14, 100], height: [120, 230], kcal: [1000, 7000], grams: [0.1, 5000], water: [10, 3000], waterGoal: [500, 8000] };
 const byId = (list, id) => list.find((x) => x.id === id);
 const within = (v, [min, max]) => Number.isFinite(v) && v >= min && v <= max;
 
@@ -42,6 +42,11 @@ export function suggestTargets(profile, kg, year) {
 }
 
 export const targetsOf = (diet, kg, year) => diet.manual || suggestTargets(diet.profile, kg, year);
+
+// Água: 35 ml por kg, a conta de uso comum, ou 2 litros enquanto não há peso registrado.
+export const suggestWater = (kg) => (kg > 0 ? Math.round((kg * 35) / 100) * 100 : 2000);
+export const waterGoalOf = (diet, kg) => diet.waterGoal || suggestWater(kg);
+export const waterOf = (diet, day) => (diet.water[day] || []).reduce((sum, ml) => sum + ml, 0);
 
 const round1 = (n) => Math.round(n * 10) / 10;
 
@@ -127,7 +132,7 @@ export function labelLooksOff({ kcal, p, c, f }) {
 }
 
 // ---------- leitura do que está salvo ----------
-export const emptyDiet = () => ({ profile: null, manual: null, foods: [], meals: [], plan: [], log: {} });
+export const emptyDiet = () => ({ profile: null, manual: null, foods: [], meals: [], plan: [], log: {}, water: {}, waterGoal: null });
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const nums = (o, keys) => keys.every((k) => Number.isFinite(o[k]) && o[k] >= 0);
@@ -141,6 +146,11 @@ export function normalizeDiet(raw) {
     const ok = arr(items).filter(validItem);
     if (/^\d{4}-\d{2}-\d{2}$/.test(day) && ok.length) log[day] = ok;
   }
+  const water = {};
+  for (const [day, list] of Object.entries(d.water && typeof d.water === 'object' ? d.water : {})) {
+    const ok = arr(list).filter((ml) => within(ml, LIMITS.water));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day) && ok.length) water[day] = ok;
+  }
   return {
     profile: validProfile(d.profile) ? d.profile : null,
     manual: d.manual && nums(d.manual, ['kcal', 'p', 'c', 'f']) && d.manual.kcal > 0 ? d.manual : null,
@@ -148,5 +158,7 @@ export function normalizeDiet(raw) {
     meals: arr(d.meals).filter((m) => m && typeof m.name === 'string' && arr(m.items).length && m.items.every(validItem)),
     plan: arr(d.plan).filter((it) => validItem(it) && typeof it.since === 'string'),
     log,
+    water,
+    waterGoal: within(d.waterGoal, LIMITS.waterGoal) ? d.waterGoal : null,
   };
 }
