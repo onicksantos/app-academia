@@ -2,6 +2,8 @@ import { GROUPS, groupById } from './catalog.js';
 import { state, save, uid, allExercises, exerciseById, exportJson, importJson, resetAll } from './store.js';
 import * as S from './stats.js';
 import * as SS from './supersets.js';
+import * as Theme from './theme.js';
+import { SOUND_LIST, playSound, wakeAudio } from './sounds.js';
 import { lineChart } from './charts.js';
 import { bodyMapSvg, musclesFor, muscleNames } from './muscles.js';
 import { mediaFor, parseUserVideo, youtubeSearchUrl } from './media.js';
@@ -34,6 +36,7 @@ const ICON = {
   close: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   fail: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3"><path d="M7 7l10 10M17 7L7 17"/></svg>',
   link: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>',
+  sound: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 6l-6 6 6 6"/></svg>',
   fire: '<svg viewBox="0 0 24 24" width="56" height="56"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z" fill="#ff7a1a"/><path d="M12 12c.6 1.8 2.5 2.6 2.5 4.8a2.5 2.5 0 0 1-5 0c0-1.4.9-2.3 1.5-2.8 0 .9.4 1.4 1 1.4 0-1.2-.5-2.2 0-3.4z" fill="#ffd43b"/></svg>',
 };
@@ -46,6 +49,25 @@ function medalSvg(size = 40) {
     <path d="M32 29.5l3.5 7.1 7.8 1.1-5.6 5.5 1.3 7.8L32 47.3 25 51l1.3-7.8-5.6-5.5 7.8-1.1z" fill="#e8590c"/>
   </svg>`;
 }
+
+// ---------- cores ----------
+let theme = null;
+// `preview` mostra uma cor sem gravar nada, enquanto o usuário mexe no seletor.
+function applyTheme(preview = null) {
+  const { accent, bg } = { ...state.settings, ...preview };
+  theme = Theme.buildTheme(accent, bg);
+  const root = document.documentElement;
+  root.style.cssText = Object.entries(theme.vars)
+    .map(([k, v]) => `--${k}: ${v}`)
+    .join('; ');
+  $('meta[name="theme-color"]').content = theme.vars.bg;
+  if (preview) return;
+  localStorage.setItem('academia.theme', root.style.cssText);
+  // no APK, as barras de cima e de baixo do Android acompanham o fundo
+  window.Capacitor?.Plugins?.SystemBars?.set({ color: theme.vars.bg, light: theme.light })?.catch(() => {});
+}
+// Cor de gráfico que não some no fundo escolhido.
+const chartColor = (c) => Theme.ensureContrast(c, [theme.vars.surface], 2.6);
 
 // ---------- helpers de PR / medalha ----------
 const prOf = (exId) => S.personalRecord(state.workouts, exId);
@@ -767,7 +789,7 @@ function workoutDetail(id) {
 // ---------- Comemoração de PR ----------
 function celebrate(ex, set, prev) {
   if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 220]);
-  playTone([523, 659, 784, 1047], 0.11);
+  playSound('pr', state.settings.volume);
   const gain = set.weight > 0 ? `+${showNum(set.weight - prev.weight)} kg` : `+${set.reps - prev.reps} reps`;
   const main = set.weight > 0 ? `${S.formatKg(set.weight)} <small>× ${set.reps}</small>` : `${set.reps} <small>reps</small>`;
   openModal(`<div class="celebrate" data-act="close-modal">
@@ -828,32 +850,11 @@ function runConfetti() {
   })(start);
 }
 
-let audioCtx = null;
-function playTone(freqs, dur) {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    freqs.forEach((f, i) => {
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      const t0 = audioCtx.currentTime + i * dur;
-      o.type = 'triangle';
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 1.6);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(t0);
-      o.stop(t0 + dur * 1.7);
-    });
-  } catch {
-    /* som é opcional */
-  }
-}
-
 // ---------- Timer de descanso ----------
 let rest = null;
 function startRest(sec) {
   stopRest();
+  wakeAudio(); // estamos num toque: libera o som para quando o descanso acabar
   rest = { end: now() + sec * 1000, total: sec * 1000, int: setInterval(tickRest, 250) };
   renderRestBar();
 }
@@ -867,7 +868,7 @@ function tickRest() {
   if (rest.end - now() <= 0) {
     stopRest();
     if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
-    playTone([880, 880], 0.15);
+    playSound(state.settings.restSound, state.settings.volume);
     toast('Descanso acabou. Próxima série!');
     return;
   }
@@ -1038,7 +1039,7 @@ function viewEvolution(id) {
           .join('')}</div>
         ${lineChart(
           hist.map((h) => ({ t: new Date(h.date).getTime(), y: S.round1(h[evoMetric]) })),
-          { color: g.color, unit },
+          { color: chartColor(g.color), unit },
         )}
         <p class="muted small center">${mLabel} por treino · ponto amarelo = melhor marca</p>
         <h3 class="sec">Histórico</h3>
@@ -1091,7 +1092,7 @@ function viewWeight() {
       <div class="tile"><b>${showNum(sum.min)}</b><small>mínimo</small></div><div class="tile"><b>${showNum(sum.max)}</b><small>máximo</small></div></div>
       <div class="card">${lineChart(
         sum.sorted.map((e) => ({ t: S.parseDateKey(e.date).getTime(), y: e.kg })),
-        { color: '#38d9a9', unit: 'kg', highlightMax: false },
+        { color: chartColor('#38d9a9'), unit: 'kg', highlightMax: false },
       )}</div>
       <h2 class="sec">Registros</h2>
       ${list
@@ -1120,6 +1121,14 @@ function saveWeight() {
 }
 
 // ---------- Ajustes ----------
+function swatches(key, list) {
+  const value = state.settings[key];
+  const isCustom = !list.some(([hex]) => hex === value);
+  const dot = (hex, name, on, extra) =>
+    `<button class="swatch ${on ? 'on' : ''} ${extra.cls || ''}" data-act="${extra.act}" data-k="${key}" data-c="${hex}" ${hex ? `style="background:${hex}; color:${Theme.ensureContrast(hex, [hex], 4.5)}"` : ''} aria-label="${name}" aria-pressed="${on ? 'true' : 'false'}">${on ? ICON.check : hex ? '' : '+'}</button>`;
+  return `<div class="swatches">${list.map(([hex, name]) => dot(hex, name, hex === value, { act: 'color-pick' })).join('')}${dot(isCustom ? value : '', 'Outra cor', isCustom, { act: 'color-custom', cls: 'custom' })}</div>`;
+}
+
 function viewSettings() {
   const st = state.settings;
   const row = (label, key, val, unit) => `<div class="set-opt"><span>${label}</span><div class="stepper-row">
@@ -1131,12 +1140,96 @@ function viewSettings() {
     <div class="set-opt">${restSelect(st.restSeconds, 'data-input="default-rest"', false)}</div>
     <p class="muted small">Vale para os exercícios sem descanso próprio. Para mudar um só, escolha na rotina ou durante o treino.</p>
   </div>
+  <h2 class="sec">Cores</h2>
+  <div class="card">
+    <p class="opt-title">Cor de destaque</p>
+    ${swatches('accent', Theme.ACCENTS)}
+    <p class="opt-title">Cor de fundo</p>
+    ${swatches('bg', Theme.BACKGROUNDS)}
+    <p class="muted small">Toque no + pra montar a sua cor. Os textos se ajustam sozinhos pra continuar legíveis.</p>
+    ${st.accent === Theme.DEFAULT_ACCENT && st.bg === Theme.DEFAULT_BG ? '' : '<button class="btn ghost sm" data-act="color-reset">Voltar às cores originais</button>'}
+  </div>
+  <h2 class="sec">Som</h2>
+  <div class="card">
+    <p class="opt-title">Volume</p>
+    <div class="vol-row"><button class="step-btn" data-act="volume" data-d="-10" aria-label="Diminuir volume">−</button>
+      <input class="slider" type="range" min="0" max="100" step="5" value="${st.volume}" data-input="volume" aria-label="Volume" style="${volumeTrack(st.volume)}">
+      <button class="step-btn" data-act="volume" data-d="10" aria-label="Aumentar volume">+</button><b id="vol-val">${st.volume}%</b></div>
+    <p class="opt-title">Aviso do fim do descanso</p>
+    <div class="sound-grid">${SOUND_LIST.map((s) => `<button class="sound ${s.id === st.restSound ? 'on' : ''}" data-act="sound" data-id="${s.id}" aria-pressed="${s.id === st.restSound ? 'true' : 'false'}">${ICON.sound}<span>${s.name}</span></button>`).join('')}</div>
+    <p class="muted small">Toque num som pra ouvir e escolher. O volume vale também pro som de PR e soma com o volume de mídia do celular.</p>
+  </div>
   <h2 class="sec">Backup</h2>
   <div class="card">
     <p class="muted small">Seus dados ficam salvos só neste aparelho. Exporte um backup de vez em quando.</p>
     <div class="row-btns"><button class="btn ghost" data-act="export">Exportar backup</button><label class="btn ghost">Importar backup<input type="file" accept="application/json,.json" data-input="import" hidden></label></div>
   </div>
   <button class="btn danger big" data-act="reset">Apagar todos os dados</button>`;
+}
+
+const volumeTrack = (v) => `--track: linear-gradient(90deg, var(--accent) ${v}%, var(--surface-2) ${v}%)`;
+function showVolume(v) {
+  state.settings.volume = v;
+  $('#vol-val').textContent = `${v}%`;
+  const el = $('[data-input="volume"]');
+  el.value = v;
+  el.style.cssText = volumeTrack(v);
+}
+// Grava e toca uma amostra no volume novo.
+function commitVolume() {
+  save();
+  playSound(state.settings.restSound, state.settings.volume);
+  if (!state.settings.volume) toast('Som desligado: o aviso será só a vibração');
+}
+
+function setColors(colors) {
+  Object.assign(state.settings, colors);
+  save();
+  applyTheme();
+  render();
+}
+
+// ---------- seletor de cor livre ----------
+let colorEdit = null; // { key, hex, h, s, l }; os controles são arredondados, quem vale é o hex
+const COLOR_SLIDERS = [['h', 'Cor', 359], ['s', 'Intensidade', 100], ['l', 'Claridade', 100]];
+function openColorSheet(key) {
+  colorEdit = { key, hex: state.settings[key], ...Theme.hexToHsl(state.settings[key]) };
+  openModal(
+    sheet(
+      key === 'accent' ? 'Cor de destaque' : 'Cor de fundo',
+      `<div class="color-now" id="color-now"></div>
+      ${COLOR_SLIDERS.map(([k, label, max]) => `<label><span class="color-lbl">${label}</span><input class="slider" type="range" min="0" max="${max}" value="${colorEdit[k]}" data-input="color-part" data-k="${k}"></label>`).join('')}
+      <label class="field"><span>Código da cor</span><input id="color-hex" data-input="color-hex" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`,
+      `<button class="btn ghost" data-act="close-modal">Cancelar</button><button class="btn primary" data-act="color-save">Usar essa cor</button>`,
+    ),
+    {
+      onClose: () => {
+        colorEdit = null;
+        applyTheme(); // cancelou: volta para o que está salvo
+      },
+    },
+  );
+  showColorEdit();
+}
+function showColorEdit() {
+  const { key, hex, h, s, l } = colorEdit;
+  applyTheme({ [key]: hex });
+  const box = $('#color-now');
+  box.style.background = hex;
+  box.style.color = Theme.ensureContrast(hex, [hex], 4.5);
+  box.textContent = 'Prévia no app inteiro';
+  $('#color-hex').value = hex;
+  const at = (o) => Theme.hslToHex({ h, s, l, ...o });
+  const tracks = {
+    h: [0, 60, 120, 180, 240, 300, 359].map((x) => at({ h: x, s: 90, l: 55 })),
+    s: [at({ s: 0 }), at({ s: 100 })],
+    l: [at({ l: 0 }), at({ l: 50 }), at({ l: 100 })],
+  };
+  for (const [k] of COLOR_SLIDERS) {
+    const el = $(`[data-input="color-part"][data-k="${k}"]`);
+    el.value = colorEdit[k];
+    el.style.setProperty('--track', `linear-gradient(90deg, ${tracks[k].join(', ')})`);
+  }
 }
 
 const SETTING_RULES = { weeklyGoal: [1, 7, 1], medalDays: [1, 30, 1] };
@@ -1386,10 +1479,30 @@ const ACTIONS = {
     save();
     render();
   },
+  'color-pick': (el) => setColors({ [el.dataset.k]: el.dataset.c }),
+  'color-reset': () => setColors({ accent: Theme.DEFAULT_ACCENT, bg: Theme.DEFAULT_BG }),
+  'color-custom': (el) => openColorSheet(el.dataset.k),
+  'color-save': () => {
+    const { key, hex } = colorEdit;
+    closeModal();
+    setColors({ [key]: hex });
+  },
+  sound: (el) => {
+    state.settings.restSound = el.dataset.id;
+    save();
+    render();
+    playSound(el.dataset.id, state.settings.volume);
+    if (!state.settings.volume) toast('O volume está em 0%');
+  },
+  volume: (el) => {
+    showVolume(clamp(state.settings.volume + Number(el.dataset.d), 0, 100));
+    commitVolume();
+  },
   export: () => exportBackup(),
   reset: async () => {
     if (!(await confirmModal('Apagar tudo?', 'Rotinas, treinos, PRs, medalhas e pesos serão apagados deste aparelho. Não dá pra desfazer.', 'Apagar tudo', { danger: true }))) return;
     resetAll();
+    applyTheme();
     stopRest();
     go('');
     render();
@@ -1412,6 +1525,12 @@ document.addEventListener('input', (ev) => {
   } else if (el.dataset.input === 'ex-q') {
     exFilter.q = el.value;
     $('#ex-list').innerHTML = exListHtml();
+  } else if (el.dataset.input === 'volume') {
+    showVolume(Number(el.value));
+  } else if (el.dataset.input === 'color-part' && colorEdit) {
+    colorEdit[el.dataset.k] = Number(el.value);
+    colorEdit.hex = Theme.hslToHex(colorEdit);
+    showColorEdit();
   }
 });
 
@@ -1454,6 +1573,13 @@ document.addEventListener('change', async (ev) => {
       if (it) setRest(it, el.value);
     }
     save();
+  } else if (kind === 'volume') {
+    commitVolume();
+  } else if (kind === 'color-hex' && colorEdit) {
+    const hex = `#${el.value.trim().replace(/^#/, '').toLowerCase()}`;
+    if (Theme.isHex(hex)) Object.assign(colorEdit, { hex }, Theme.hexToHsl(hex));
+    else toast('Use um código como #ff7a1a');
+    showColorEdit();
   } else if (kind === 'default-rest') {
     state.settings.restSeconds = Number(el.value);
     save();
@@ -1470,6 +1596,7 @@ document.addEventListener('change', async (ev) => {
     if (!(await confirmModal('Importar backup?', 'Os dados atuais deste aparelho serão substituídos pelos do arquivo.', 'Importar', { danger: true }))) return;
     try {
       importJson(text);
+      applyTheme();
       stopRest();
       go('');
       render();
@@ -1516,6 +1643,7 @@ const VIEWS = {
 };
 
 window.addEventListener('hashchange', render);
+applyTheme();
 render();
 
 // No APK os arquivos já vêm dentro do app; o service worker só serve para a versão web.

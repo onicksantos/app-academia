@@ -62,7 +62,7 @@ export function lineChart(points, { color = '#ff7a1a', unit = '', height = 220, 
   const dots = pts
     .map((p) => {
       const isMax = highlightMax && p.y === maxVal;
-      return `<circle cx="${x(p.t)}" cy="${y(p.y)}" r="${isMax ? 5 : 3.5}" fill="${isMax ? '#ffd43b' : color}" stroke="#0f1115" stroke-width="1.5"><title>${fmtDate(p.t)}: ${fmtNum(p.y)} ${unit}</title></circle>`;
+      return `<circle cx="${x(p.t)}" cy="${y(p.y)}" r="${isMax ? 5 : 3.5}" fill="${isMax ? '#ffd43b' : color}" class="pt"><title>${fmtDate(p.t)}: ${fmtNum(p.y)} ${unit}</title></circle>`;
     })
     .join('');
 

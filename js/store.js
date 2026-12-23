@@ -1,9 +1,11 @@
 // Estado do app salvo no localStorage do aparelho, com backup em JSON.
 import { CATALOG } from './catalog.js';
+import { DEFAULT_ACCENT, DEFAULT_BG, isHex } from './theme.js';
+import { DEFAULT_SOUND, isSound } from './sounds.js';
 
 const KEY = 'academia.v1';
 
-export const DEFAULT_SETTINGS = { weeklyGoal: 5, medalDays: 7, restSeconds: 90 };
+export const DEFAULT_SETTINGS = { weeklyGoal: 5, medalDays: 7, restSeconds: 90, accent: DEFAULT_ACCENT, bg: DEFAULT_BG, restSound: DEFAULT_SOUND, volume: 80 };
 
 const VERSION = 2;
 
@@ -28,6 +30,10 @@ function normalize(raw) {
   const settings = { ...DEFAULT_SETTINGS, ...(raw.settings || {}) };
   // v2: a semana de streak passou a valer com 5 treinos; troca a meta antiga já salva no aparelho.
   if (!(raw.version >= 2)) settings.weeklyGoal = DEFAULT_SETTINGS.weeklyGoal;
+  if (!isHex(settings.accent)) settings.accent = DEFAULT_ACCENT;
+  if (!isHex(settings.bg)) settings.bg = DEFAULT_BG;
+  if (!isSound(settings.restSound)) settings.restSound = DEFAULT_SOUND;
+  if (!(settings.volume >= 0 && settings.volume <= 100)) settings.volume = DEFAULT_SETTINGS.volume;
   return {
     version: VERSION,
     customExercises: arr(raw.customExercises),
