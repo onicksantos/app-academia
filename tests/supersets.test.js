@@ -62,3 +62,18 @@ test('descanso só quando a volta do biset termina; falha também conta como fei
   assert.equal(SS.nextInRound(entries, 1, 1), 0, 'começou pelo segundo: falta o primeiro');
   assert.equal(SS.nextInRound(entries, 2, 0), null, 'exercício normal descansa sempre');
 });
+
+test('aquecimento forma voltas próprias e não desalinha as séries do biset', () => {
+  const s = (o = {}) => ({ done: false, failed: false, ...o });
+  const entries = [
+    { ss: 'x', sets: [s({ warmup: true }), s(), s()] },
+    { ss: 'x', sets: [s(), s()] },
+  ];
+  const rounds = SS.roundsOf(SS.blockAt(entries, 0)).map((r) => (r.warmup ? 'aq ' : '') + r.cells.map((c) => `${c.index}:${c.si}`).join(' '));
+  assert.deepEqual(rounds, ['aq 0:0', '0:1 1:0', '0:2 1:1']);
+  assert.equal(SS.nextInRound(entries, 0, 0), null, 'só um aquece: descansa');
+  assert.equal(SS.nextInRound(entries, 0, 1), 1);
+  assert.equal(SS.nextInRound(entries, 1, 1), 0);
+  entries[1].sets.unshift(s({ warmup: true }));
+  assert.equal(SS.nextInRound(entries, 0, 0), 1, 'os dois aquecem: um seguido do outro');
+});

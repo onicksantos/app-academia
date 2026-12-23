@@ -61,14 +61,26 @@ export function moveInList(list, index, dir) {
 
 export const isPending = (set) => !!set && !set.done && !set.failed;
 
+// Voltas do bloco na ordem de fazer: primeiro as de aquecimento, depois as séries de trabalho.
+// `cells` aponta a série de cada exercício naquela volta (`k` = posição no bloco, `index` = na lista).
+export function roundsOf(block) {
+  const rounds = [];
+  for (const warmup of [true, false]) {
+    const cols = block.map(({ item }) => item.sets.map((_, si) => si).filter((si) => !!item.sets[si].warmup === warmup));
+    const count = Math.max(...cols.map((c) => c.length));
+    for (let n = 0; n < count; n++) {
+      const cells = block.map(({ index }, k) => ({ index, k, si: cols[k][n] })).filter((c) => c.si !== undefined);
+      rounds.push({ warmup, n, cells });
+    }
+  }
+  return rounds;
+}
+
 // Depois de fazer a série `si` do exercício `ei`: qual exercício do biset vem agora, na mesma volta.
 // null = a volta acabou (ou não é biset), então é hora do descanso.
 export function nextInRound(entries, ei, si) {
-  const block = blockAt(entries, ei);
-  const pos = block.findIndex((x) => x.index === ei);
-  for (let k = 1; k < block.length; k++) {
-    const { item, index } = block[(pos + k) % block.length];
-    if (isPending(item.sets[si])) return index;
-  }
-  return null;
+  const { cells } = roundsOf(blockAt(entries, ei)).find((r) => r.cells.some((c) => c.index === ei && c.si === si));
+  const pos = cells.findIndex((c) => c.index === ei);
+  const next = [...cells.slice(pos + 1), ...cells.slice(0, pos)].find((c) => isPending(entries[c.index].sets[c.si]));
+  return next ? next.index : null;
 }

@@ -64,8 +64,12 @@ function prBadge(exId) {
     <span>${m ? 'Novo PR' : 'Seu PR'}: <b>${esc(S.formatPr(pr))}</b></span></div>`;
 }
 
-// "60×10"; série com falha sai riscada.
-const setText = (s) => (s.failed ? `<s class="failed">${showNum(s.weight)}×${s.reps}</s>` : `${showNum(s.weight)}×${s.reps}`);
+// "60×10"; série com falha sai riscada e a de aquecimento sai marcada com AQ.
+const WARM_TAG = '<span class="aq">AQ</span>';
+const setText = (s) => {
+  const txt = `${showNum(s.weight)}×${s.reps}`;
+  return s.failed ? `<s class="failed">${txt}</s>` : s.warmup ? `<span class="warm">${WARM_TAG} ${txt}</span>` : txt;
+};
 const failText = (n) => (n ? ` · ${n} falha${n > 1 ? 's' : ''}` : '');
 
 // Miniatura branca com o boneco e os músculos do exercício.
@@ -250,7 +254,7 @@ function openStartSheet() {
   );
 }
 
-const newSet = (weight, reps) => ({ weight, reps, done: false, failed: false, pr: false });
+const newSet = (weight, reps, warmup = false) => ({ weight, reps, done: false, failed: false, pr: false, warmup });
 
 function startWorkout(routineId) {
   const r = state.routines.find((x) => x.id === routineId);
@@ -265,7 +269,7 @@ function startWorkout(routineId) {
           itemId: it.id,
           rest: it.rest,
           ss: it.ss,
-          sets: Array.from({ length: it.sets }, () => newSet(it.weight, it.reps)),
+          sets: [...(it.warmups || []).map((s) => newSet(s.weight, s.reps, true)), ...Array.from({ length: it.sets }, () => newSet(it.weight, it.reps))],
         }))
       : [],
   };
@@ -335,6 +339,20 @@ function joinButton(size, act, attrs) {
   return `<button class="join" data-act="${act}" ${attrs}>${ICON.link} Juntar em ${SS.blockName(size).toLowerCase()}</button>`;
 }
 
+// Séries de aquecimento do exercício na rotina: cada uma com a sua carga e repetições.
+function warmupList(it) {
+  const rows = (it.warmups || [])
+    .map(
+      (s, i) => `<div class="set-row warm plan"><span class="set-n">${WARM_TAG}</span>
+        <input class="set-in" inputmode="decimal" data-input="item-warmup" data-item="${it.id}" data-s="${i}" data-field="weight" value="${showNum(s.weight)}" aria-label="Carga do aquecimento em kg">
+        <input class="set-in" inputmode="numeric" data-input="item-warmup" data-item="${it.id}" data-s="${i}" data-field="reps" value="${s.reps}" aria-label="Repetições do aquecimento">
+        <button class="icon-btn sm danger" data-act="item-warmup-remove" data-item="${it.id}" data-s="${i}" aria-label="Remover aquecimento">${ICON.trash}</button></div>`,
+    )
+    .join('');
+  return `${rows ? `<div class="set-list"><div class="set-head plan"><span></span><span>kg</span><span>reps</span><span></span></div>${rows}</div>` : ''}
+    <button class="add-warm" data-act="item-warmup-add" data-item="${it.id}">+ Série de aquecimento</button>`;
+}
+
 function viewRoutine(id) {
   const r = state.routines.find((x) => x.id === id);
   if (!r) return `${header('Rotina', { back: 'rotinas' })}<p class="empty">Rotina não encontrada.</p>`;
@@ -353,6 +371,7 @@ function viewRoutine(id) {
         </div></div>
       ${prBadge(it.exerciseId)}
       <div class="steppers">${stepper('Séries', it.sets, 'sets', it.id)}${stepper('Reps', it.reps, 'reps', it.id)}${stepper('Carga (kg)', it.weight, 'weight', it.id, showNum(it.weight))}</div>
+      ${warmupList(it)}
       ${tag ? '' : restSelect(it.rest, `data-input="item-rest" data-item="${it.id}"`, true)}
       ${above ? `<p class="hint gold">Acima do seu PR. Bate isso no treino e ganha a medalha 🏅</p>` : ''}
     </div>`;
@@ -521,7 +540,7 @@ function saveCustom() {
 function viewWorkout() {
   const w = state.activeWorkout;
   if (!w) return `${header('Treino')}<p class="empty">Nenhum treino em andamento.</p><button class="btn primary big" data-act="start-pick">Iniciar treino</button>`;
-  const sets = w.entries.flatMap((e) => e.sets);
+  const sets = w.entries.flatMap((e) => e.sets).filter((s) => !s.warmup);
   const total = sets.length;
   const done = sets.filter((s) => s.done).length;
   const failed = sets.filter((s) => s.failed).length;
@@ -538,11 +557,11 @@ function viewWorkout() {
   };
   const row = (e, ei, si, label, isNext = false) => {
     const s = e.sets[si];
-    return `<div class="set-row ${s.done ? 'done' : ''} ${s.failed ? 'failed' : ''} ${s.pr ? 'is-pr' : ''} ${isNext ? 'next' : ''}">
-        <span class="set-n">${s.pr ? medalSvg(22) : label}</span>
+    return `<div class="set-row ${s.warmup ? 'warm' : ''} ${s.done ? 'done' : ''} ${s.failed ? 'failed' : ''} ${s.pr ? 'is-pr' : ''} ${isNext ? 'next' : ''}">
+        <button class="set-n" data-act="set-warmup" data-e="${ei}" data-s="${si}" aria-label="Série de aquecimento" aria-pressed="${s.warmup ? 'true' : 'false'}">${s.pr ? medalSvg(22) : label}</button>
         <input class="set-in" inputmode="decimal" data-input="set-weight" data-e="${ei}" data-s="${si}" value="${showNum(s.weight)}" aria-label="Carga em kg">
         <input class="set-in" inputmode="numeric" data-input="set-reps" data-e="${ei}" data-s="${si}" value="${s.reps}" aria-label="Repetições">
-        <button class="check fail ${s.failed ? 'on' : ''}" data-act="set-fail" data-e="${ei}" data-s="${si}" aria-label="Falhei nessa série" aria-pressed="${s.failed ? 'true' : 'false'}">${ICON.fail}</button>
+        ${s.warmup ? '<span></span>' : `<button class="check fail ${s.failed ? 'on' : ''}" data-act="set-fail" data-e="${ei}" data-s="${si}" aria-label="Falhei nessa série" aria-pressed="${s.failed ? 'true' : 'false'}">${ICON.fail}</button>`}
         <button class="check ${s.done ? 'on' : ''}" data-act="set-done" data-e="${ei}" data-s="${si}" aria-label="Série feita" aria-pressed="${s.done ? 'true' : 'false'}">${ICON.check}</button></div>`;
   };
   const setHead = '<div class="set-head"><span></span><span>kg</span><span>reps</span><span>falhei</span><span>feita</span></div>';
@@ -552,17 +571,17 @@ function viewWorkout() {
     .map((b, bi) => {
       const { item: first, index: fi } = b[0];
       const isBlock = b.length > 1;
-      const rounds = Math.max(...b.map((x) => x.item.sets.length));
+      const rounds = SS.roundsOf(b);
       let rows = '';
       let nextFound = false;
-      for (let si = 0; si < rounds; si++) {
-        if (isBlock) rows += `<div class="round">Série ${si + 1}</div>`;
-        b.forEach(({ item: e, index }, k) => {
-          if (!e.sets[si]) return;
+      for (const { warmup, n, cells } of rounds) {
+        if (isBlock) rows += `<div class="round ${warmup ? 'warm' : ''}">${warmup ? 'Aquecimento' : 'Série'} ${n + 1}</div>`;
+        for (const { index, k, si } of cells) {
+          const e = w.entries[index];
           const isNext = isBlock && !nextFound && SS.isPending(e.sets[si]);
           if (isNext) nextFound = true;
-          rows += row(e, index, si, isBlock ? letter(k) : si + 1, isNext);
-        });
+          rows += row(e, index, si, isBlock ? letter(k) : warmup ? 'AQ' : n + 1, isNext);
+        }
       }
       const prToday = b.some((x) => x.item.sets.some((s) => s.done && s.pr));
       const card = `<div class="card entry ${isBlock ? 'ss' : ''} ${prToday ? 'pr-today' : ''}">
@@ -570,7 +589,7 @@ function viewWorkout() {
       ${b.map((x, k) => `<div class="item">${head(x.item, x.index, isBlock ? letter(k) : '')}</div>`).join('')}
       ${restSelect(first.rest, `data-input="entry-rest" data-e="${fi}"`, true, isBlock ? blockRestLabel(b.length) : undefined)}
       <div class="set-list">${setHead}${rows}</div>
-      <div class="row-btns tight"><button class="btn ghost sm" data-act="set-remove" data-e="${fi}" ${rounds <= 1 ? 'disabled' : ''}>− Série</button><button class="btn ghost sm" data-act="set-add" data-e="${fi}">+ Série</button></div>
+      <div class="row-btns tight"><button class="btn ghost sm" data-act="set-remove" data-e="${fi}" ${rounds.filter((r) => !r.warmup).length <= 1 ? 'disabled' : ''}>− Série</button><button class="btn ghost sm" data-act="set-add" data-e="${fi}">+ Série</button><button class="btn ghost sm warm" data-act="warmup-add" data-e="${fi}">+ Aquecimento</button></div>
     </div>`;
       return card + (blocks[bi + 1] ? joinButton(b.length + blocks[bi + 1].length, 'entry-join', `data-e="${fi}"`) : '');
     })
@@ -579,7 +598,7 @@ function viewWorkout() {
   return `${header(esc(w.routineName), { back: '' })}
   <div class="workout-meta"><span id="elapsed">${mins} min</span><span>${done}/${total} séries${failText(failed)}</span></div>
   <div class="progress"><div style="width:${total ? (done / total) * 100 : 0}%"></div><div class="failed" style="width:${total ? (failed / total) * 100 : 0}%"></div></div>
-  ${entries || '<p class="empty">Adicione exercícios pra começar.</p>'}
+  ${entries ? `<p class="muted small warm-tip">Toque no número da série pra marcar como aquecimento ${WARM_TAG}</p>${entries}` : '<p class="empty">Adicione exercícios pra começar.</p>'}
   <button class="btn ghost big" data-act="workout-add">+ Adicionar exercício</button>
   <div class="row-btns"><button class="btn danger" data-act="workout-discard">Descartar</button><button class="btn primary" data-act="workout-finish">Finalizar treino</button></div>`;
 }
@@ -626,10 +645,24 @@ function markSet(ei, si, status) {
   if (isPr) celebrate(exerciseById(e.exerciseId), s, prBefore);
 }
 
+// Aquecimento não tem falha nem PR. Voltando a ser série normal já feita, ela pode valer PR.
+function toggleWarmup(ei, si) {
+  const e = state.activeWorkout.entries[ei];
+  const s = readSetInputs(ei, si);
+  const prBefore = prOf(e.exerciseId);
+  s.warmup = !s.warmup;
+  s.failed = false;
+  s.pr = s.done && S.isLivePr(prBefore, e.sets.filter((x) => x !== s), s);
+  save();
+  render();
+  toast(s.warmup ? 'Aquecimento: não conta em séries, volume nem PR' : 'Voltou a ser série normal');
+  if (s.pr) celebrate(exerciseById(e.exerciseId), s, prBefore);
+}
+
 async function finishWorkout() {
   const w = state.activeWorkout;
   const sets = w.entries.flatMap((e) => e.sets);
-  if (!sets.some((s) => s.done)) return toast('Marque pelo menos uma série como feita');
+  if (!sets.some((s) => s.done && !s.warmup)) return toast(sets.some((s) => s.done) ? 'Só o aquecimento não vale: complete uma série normal' : 'Marque pelo menos uma série como feita');
   const pending = sets.filter(SS.isPending).length;
   const failed = sets.filter((s) => s.failed).length;
   const res = await confirmModal(
@@ -657,7 +690,8 @@ async function finishWorkout() {
         ss: e.ss,
         sets: e.sets
           .filter((s) => !SS.isPending(s))
-          .map((s) => (s.failed ? { weight: s.weight, reps: s.reps, done: false, failed: true } : { weight: s.weight, reps: s.reps, done: true })),
+          .sort((a, b) => !!b.warmup - !!a.warmup)
+          .map((s) => ({ weight: s.weight, reps: s.reps, done: !s.failed, ...(s.failed && { failed: true }), ...(s.warmup && { warmup: true }) })),
       }))
       .filter((e) => e.sets.length),
   };
@@ -672,6 +706,8 @@ async function finishWorkout() {
         const e = finished.entries.find((x) => x.exerciseId === it.exerciseId);
         const best = e && S.bestSetOf(e.sets);
         if (best) it.weight = best.weight;
+        const warm = e ? e.sets.filter((s) => s.warmup) : [];
+        (it.warmups || []).forEach((s, i) => warm[i] && (s.weight = warm[i].weight));
       }
     }
   }
@@ -714,7 +750,7 @@ function workoutDetail(id) {
   if (!wk) return;
   const exHtml = (e) => {
       const hasMedal = state.medals.some((m) => m.workoutId === wk.id && m.exerciseId === e.exerciseId);
-      return `<div class="detail-ex"><b>${hasMedal ? medalSvg(18) + ' ' : ''}${esc(exerciseById(e.exerciseId).name)}</b><small>${e.sets.map((s) => (s.failed ? `<s class="failed">${showNum(s.weight)} kg × ${s.reps}</s> falhou` : `${showNum(s.weight)} kg × ${s.reps}`)).join(' · ')}</small></div>`;
+      return `<div class="detail-ex"><b>${hasMedal ? medalSvg(18) + ' ' : ''}${esc(exerciseById(e.exerciseId).name)}</b><small>${e.sets.map((s) => (s.failed ? `<s class="failed">${showNum(s.weight)} kg × ${s.reps}</s> falhou` : `${s.warmup ? `${WARM_TAG} ` : ''}${showNum(s.weight)} kg × ${s.reps}`)).join(' · ')}</small></div>`;
   };
   const body = SS.blocksOf(wk.entries)
     .map((b) => (b.length > 1 ? `<div class="detail-ss"><span class="ss-tag">${ICON.link}${SS.blockName(b.length)}</span>${b.map((x) => exHtml(x.item)).join('')}</div>` : exHtml(b[0].item)))
@@ -1195,6 +1231,20 @@ const ACTIONS = {
     save();
     render();
   },
+  'item-warmup-add': (el) => {
+    const it = currentRoutine().items.find((x) => x.id === el.dataset.item);
+    const list = it.warmups || (it.warmups = []);
+    const last = list[list.length - 1];
+    list.push(last ? { ...last } : { weight: S.warmupWeight(it.weight), reps: it.reps });
+    save();
+    render();
+  },
+  'item-warmup-remove': (el) => {
+    const it = currentRoutine().items.find((x) => x.id === el.dataset.item);
+    it.warmups.splice(Number(el.dataset.s), 1);
+    save();
+    render();
+  },
   'item-move': (el) => {
     const r = currentRoutine();
     const i = r.items.findIndex((x) => x.id === el.dataset.item);
@@ -1245,9 +1295,19 @@ const ACTIONS = {
   },
   'set-done': (el) => markSet(Number(el.dataset.e), Number(el.dataset.s), 'done'),
   'set-fail': (el) => markSet(Number(el.dataset.e), Number(el.dataset.s), 'failed'),
+  'set-warmup': (el) => toggleWarmup(Number(el.dataset.e), Number(el.dataset.s)),
+  'warmup-add': (el) => {
+    for (const { item: e } of SS.blockAt(state.activeWorkout.entries, Number(el.dataset.e))) {
+      const at = e.sets.map((s) => !!s.warmup).lastIndexOf(true);
+      const base = at >= 0 ? e.sets[at] : { weight: S.warmupWeight(e.sets[0].weight), reps: e.sets[0].reps };
+      e.sets.splice(at + 1, 0, newSet(base.weight, base.reps, true));
+    }
+    save();
+    render();
+  },
   'set-add': (el) => {
     for (const { item: e } of SS.blockAt(state.activeWorkout.entries, Number(el.dataset.e))) {
-      const lastSet = e.sets[e.sets.length - 1];
+      const lastSet = e.sets.filter((s) => !s.warmup).pop() || e.sets[e.sets.length - 1];
       e.sets.push(newSet(lastSet.weight, lastSet.reps));
     }
     save();
@@ -1255,8 +1315,8 @@ const ACTIONS = {
   },
   'set-remove': (el) => {
     const block = SS.blockAt(state.activeWorkout.entries, Number(el.dataset.e));
-    const rounds = Math.max(...block.map((x) => x.item.sets.length));
-    if (rounds > 1) for (const { item: e } of block) if (e.sets.length === rounds) e.sets.pop();
+    const lastRound = SS.roundsOf(block).pop();
+    if (!lastRound.warmup && lastRound.n > 0) for (const { index, si } of lastRound.cells) state.activeWorkout.entries[index].sets.splice(si, 1);
     save();
     render();
   },
@@ -1370,6 +1430,12 @@ document.addEventListener('change', async (ev) => {
     if (f === 'sets') setRounds(r, it, Math.round(num(el.value)) || 1);
     if (f === 'reps') it.reps = clamp(Math.round(num(el.value)) || 1, 1, 100);
     if (f === 'weight') it.weight = clamp(S.round1(num(el.value)), 0, 1000);
+    save();
+    render();
+  } else if (kind === 'item-warmup') {
+    const s = currentRoutine().items.find((x) => x.id === el.dataset.item).warmups[Number(el.dataset.s)];
+    if (el.dataset.field === 'reps') s.reps = clamp(Math.round(num(el.value)) || 1, 1, 100);
+    else s.weight = clamp(S.round1(num(el.value)), 0, 1000);
     save();
     render();
   } else if (kind === 'item-rest') {

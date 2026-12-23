@@ -143,3 +143,22 @@ test('série com falha não conta em séries, volume, PR nem gráfico, mas fica 
   assert.deepEqual(h[0].sets, [{ weight: 60, reps: 10 }, { weight: 80, reps: 4, failed: true }]);
   assert.deepEqual(S.lastAttempt(ws, 'supino').sets, [{ weight: 90, reps: 2, failed: true }]);
 });
+
+test('aquecimento não conta em séries, volume, PR, medalha nem gráfico, mas fica no histórico', () => {
+  const warm = (weight, reps) => ({ weight, reps, done: true, warmup: true });
+  const ws = [
+    wk('a', '2026-12-01T10:00:00', [{ exerciseId: 'supino', sets: [warm(30, 12), set(60, 10)] }]),
+    wk('b', '2026-12-03T10:00:00', [{ exerciseId: 'supino', sets: [warm(70, 5)] }]),
+  ];
+  assert.deepEqual(S.workoutTotals(ws[0]), { sets: 1, failed: 0, volume: 600 });
+  assert.equal(S.personalRecord(ws, 'supino').weight, 60);
+  assert.deepEqual(S.medalsForWorkout(ws[1], [ws[0]]), []);
+  assert.equal(S.isLivePr({ weight: 60, reps: 10 }, [], warm(70, 5)), false);
+  assert.equal(S.isLivePr({ weight: 60, reps: 10 }, [warm(70, 5)], set(65, 5)), true, 'aquecimento pesado não esconde o PR');
+  const h = S.exerciseHistory(ws, 'supino');
+  assert.equal(h.length, 1);
+  assert.equal(h[0].volume, 600);
+  assert.deepEqual(h[0].sets, [{ weight: 30, reps: 12, warmup: true }, { weight: 60, reps: 10 }]);
+  assert.deepEqual(S.lastAttempt(ws, 'supino').sets, [{ weight: 60, reps: 10 }]);
+  assert.deepEqual([60, 25, 27.5, 0].map(S.warmupWeight), [30, 12.5, 14, 0]);
+});
