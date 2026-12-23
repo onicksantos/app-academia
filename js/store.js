@@ -2,6 +2,7 @@
 import { CATALOG } from './catalog.js';
 import { DEFAULT_ACCENT, DEFAULT_BG, isHex } from './theme.js';
 import { DEFAULT_SOUND, isSound } from './sounds.js';
+import { emptyDiet, normalizeDiet } from './diet.js';
 
 const KEY = 'academia.v1';
 
@@ -19,6 +20,7 @@ function emptyState() {
     bodyweights: [],
     medals: [],
     exerciseVideos: {},
+    diet: emptyDiet(),
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -43,6 +45,7 @@ function normalize(raw) {
     bodyweights: arr(raw.bodyweights),
     medals: arr(raw.medals),
     exerciseVideos: raw.exerciseVideos && typeof raw.exerciseVideos === 'object' && !Array.isArray(raw.exerciseVideos) ? raw.exerciseVideos : {},
+    diet: normalizeDiet(raw.diet),
     settings,
   };
 }

@@ -325,9 +325,48 @@ a.btn { text-decoration: none; color: inherit; }
   background: rgba(var(--bg-rgb), 0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line); display: flex; justify-content: center; z-index: 40;
 }
-.nav a { flex: 1; max-width: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 700; }
+.nav a { flex: 1; max-width: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: 10.5px; font-weight: 700; min-width: 0; }
 .nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nav a.active { color: var(--accent-ink); }
+
+/* ---------- dieta ---------- */
+.day-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.day-nav b { font-size: 17px; }
+.day-nav .next svg { transform: rotate(180deg); }
+.diet-kcal { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
+.diet-kcal > b { font-size: 34px; font-weight: 900; letter-spacing: -0.02em; }
+.diet-kcal span { color: var(--muted); flex: 1; }
+.diet-kcal em { font-style: normal; color: var(--muted); font-size: 14px; }
+.diet-kcal em b { color: var(--text); }
+.diet-bar { height: 7px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.diet-bar div { height: 100%; border-radius: 99px; transition: width 0.4s; }
+.macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.macro small { color: var(--muted); font-size: 12px; display: block; }
+.macro b { font-size: 15px; white-space: nowrap; }
+.macro i { font-style: normal; font-weight: 500; color: var(--muted); }
+.meal-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.meal-head h2 { font-size: 17px; margin: 0; }
+.meal-head span { font-weight: 800; white-space: nowrap; }
+.meal > .small { margin: 2px 0 4px; }
+.food-row { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.food-row .check { flex: none; width: 36px; height: 36px; }
+.food-open { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 10px 0; min-height: 48px; }
+.food-open span { min-width: 0; }
+.food-open b { display: block; font-size: 15px; font-weight: 600; }
+.food-open small { color: var(--muted); font-size: 13px; }
+.food-open em { font-style: normal; font-weight: 700; }
+.todo .food-open { color: var(--muted); }
+.meal-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.meal-btns .add { color: var(--accent-ink); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.stepper-row.qty { margin: 6px 0 14px; }
+.stepper-row.qty .step-btn { width: 64px; height: 54px; }
+.stepper-row.qty .step-in { height: 54px; font-size: 24px; }
+.pick-line { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pick-line .pick { margin: 0; }
+div.pick button.pick-txt { text-align: left; }
+.chart .target { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: 0.7; }
 
 /* ---------- modal ---------- */
 .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade 0.18s; }

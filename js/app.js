@@ -8,6 +8,7 @@ import { APP_VERSION } from './version.js';
 import { lineChart } from './charts.js';
 import { bodyMapSvg, musclesFor, muscleNames } from './muscles.js';
 import { mediaFor, parseUserVideo, youtubeSearchUrl } from './media.js';
+import { createDietUi } from './diet-view.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
@@ -232,7 +233,7 @@ const go = (path) => {
   location.hash = `#/${path}`;
 };
 
-const NAV_OF = { '': '', rotinas: 'rotinas', rotina: 'rotinas', treino: '', exercicios: 'exercicios', exercicio: 'exercicios', evolucao: 'evolucao', peso: 'peso', ajustes: '' };
+const NAV_OF = { '': '', rotinas: 'rotinas', rotina: 'rotinas', treino: '', exercicios: 'exercicios', exercicio: 'exercicios', evolucao: 'evolucao', peso: 'peso', dieta: 'dieta', 'dieta-meta': 'dieta', 'dieta-plano': 'dieta', 'dieta-evolucao': 'dieta', ajustes: '' };
 
 let lastRouteKey = '';
 function render() {
@@ -295,6 +296,8 @@ function viewHome() {
           .join('')}</div>`
       : ''
   }
+
+  ${diet.homeCard()}
 
   <h2 class="sec">Últimos treinos</h2>
   ${
@@ -1386,7 +1389,11 @@ async function exportBackup() {
 }
 
 // ---------- eventos ----------
+// ---------- Dieta ----------
+const diet = createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, sheet, openModal, closeModal, confirmModal, toast, render, go, chartColor, ICON });
+
 const ACTIONS = {
+  ...diet.actions,
   go: (el) => {
     closeModal();
     go(el.dataset.to);
@@ -1645,7 +1652,7 @@ const ACTIONS = {
   },
   export: () => exportBackup(),
   reset: async () => {
-    if (!(await confirmModal('Apagar tudo?', 'Rotinas, treinos, PRs, medalhas e pesos serão apagados deste aparelho. Não dá pra desfazer.', 'Apagar tudo', { danger: true }))) return;
+    if (!(await confirmModal('Apagar tudo?', 'Rotinas, treinos, PRs, medalhas, pesos e dieta serão apagados deste aparelho. Não dá pra desfazer.', 'Apagar tudo', { danger: true }))) return;
     resetAll();
     applyTheme();
     stopRest();
@@ -1664,6 +1671,7 @@ document.addEventListener('click', (ev) => {
 
 document.addEventListener('input', (ev) => {
   const el = ev.target;
+  if (diet.onInput(el)) return;
   if (el.dataset.input === 'picker-q' && picker) {
     picker.q = el.value;
     renderPicker();
@@ -1784,6 +1792,7 @@ const VIEWS = {
   exercicio: viewExercise,
   evolucao: viewEvolution,
   peso: viewWeight,
+  ...diet.views,
   ajustes: viewSettings,
 };
 

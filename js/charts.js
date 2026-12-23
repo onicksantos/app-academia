@@ -1,5 +1,5 @@
 // Gráfico de linha em SVG, sem dependências (funciona offline).
-// points: [{ t: timestamp ms, y: number, label?: string }]
+// points: [{ t: timestamp ms, y: number, label?: string }]; target: linha tracejada da meta
 
 function niceStep(range, ticks) {
   const raw = range / Math.max(1, ticks);
@@ -15,7 +15,7 @@ const fmtDate = (t) => {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
-export function lineChart(points, { color = '#ff7a1a', unit = '', height = 220, highlightMax = true } = {}) {
+export function lineChart(points, { color = '#ff7a1a', unit = '', height = 220, highlightMax = true, target = null } = {}) {
   const pts = points.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.y));
   if (!pts.length) return '<div class="chart-empty">Sem dados ainda</div>';
 
@@ -25,8 +25,9 @@ export function lineChart(points, { color = '#ff7a1a', unit = '', height = 220, 
   const iw = W - pad.l - pad.r;
   const ih = H - pad.t - pad.b;
 
-  let minY = Math.min(...pts.map((p) => p.y));
-  let maxY = Math.max(...pts.map((p) => p.y));
+  const shown = [...pts.map((p) => p.y), ...(target ? [target] : [])];
+  let minY = Math.min(...shown);
+  let maxY = Math.max(...shown);
   if (minY === maxY) {
     minY -= Math.max(1, Math.abs(minY) * 0.05);
     maxY += Math.max(1, Math.abs(maxY) * 0.05);
@@ -73,6 +74,7 @@ export function lineChart(points, { color = '#ff7a1a', unit = '', height = 220, 
     ${grid}${xl}
     <path d="${area}" fill="url(#${gid})"/>
     <path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${target ? `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(target)}" y2="${y(target)}" class="target"/>` : ''}
     ${dots}
   </svg>`;
 }
