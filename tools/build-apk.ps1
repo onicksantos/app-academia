@@ -9,6 +9,8 @@ $env:Path = "D:\dev\jdk-17\bin;$env:Path"
 
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
+node tools/make-update.mjs
+if ($LASTEXITCODE) { throw "make-update falhou ($LASTEXITCODE)" }
 node tools/build-www.mjs
 if ($LASTEXITCODE) { throw "build-www falhou ($LASTEXITCODE)" }
 npx cap sync android

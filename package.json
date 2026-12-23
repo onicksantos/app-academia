@@ -5,8 +5,8 @@
   "scripts": {
     "test": "node --test tests/",
     "serve": "python -m http.server 5180",
-    "build:www": "node tools/build-www.mjs",
-    "android:sync": "node tools/build-www.mjs && npx cap sync android"
+    "build:www": "node tools/make-update.mjs && node tools/build-www.mjs",
+    "android:sync": "npm run build:www && npx cap sync android"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.4"

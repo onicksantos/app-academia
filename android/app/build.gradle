@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+// Versão única para site, atualização automática e APK.
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../tools/version.json'))
+
 android {
     namespace "br.pessoal.academia"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +10,8 @@ android {
         applicationId "br.pessoal.academia"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "1.7"
+        versionCode appVersion.build
+        versionName appVersion.version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

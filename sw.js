@@ -1,5 +1,5 @@
 // Cache do app para funcionar offline. Mude VERSION a cada atualização dos arquivos.
-const VERSION = 'academia-v9';
+const VERSION = 'academia-b9';
 const FILES = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const FILES = [
   './js/supersets.js',
   './js/theme.js',
   './js/sounds.js',
+  './js/version.js',
   './js/muscles.js',
   './js/media.js',
   './icons/icon-192.png',

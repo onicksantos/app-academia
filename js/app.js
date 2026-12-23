@@ -4,6 +4,7 @@ import * as S from './stats.js';
 import * as SS from './supersets.js';
 import * as Theme from './theme.js';
 import { SOUND_LIST, playSound, wakeAudio } from './sounds.js';
+import { APP_VERSION } from './version.js';
 import { lineChart } from './charts.js';
 import { bodyMapSvg, musclesFor, muscleNames } from './muscles.js';
 import { mediaFor, parseUserVideo, youtubeSearchUrl } from './media.js';
@@ -48,6 +49,64 @@ function medalSvg(size = 40) {
     <circle cx="32" cy="41" r="17" fill="none" stroke="#fff3bf" stroke-width="1.5" stroke-dasharray="3 4" opacity=".7"/>
     <path d="M32 29.5l3.5 7.1 7.8 1.1-5.6 5.5 1.3 7.8L32 47.3 25 51l1.3-7.8-5.6-5.5 7.8-1.1z" fill="#e8590c"/>
   </svg>`;
+}
+
+// ---------- atualização automática (só no app instalado) ----------
+const { LiveUpdate, Backup } = window.Capacitor?.Plugins || {};
+const APK_URL = 'https://github.com/onicksantos/app-academia/releases/latest';
+const CHECK_EVERY_MS = 30 * 60000;
+let update = { state: 'CURRENT', version: APP_VERSION }; // CHECKING, CURRENT, READY, NEEDS_APK ou ERROR
+let lastCheck = 0;
+
+function showUpdate(next) {
+  update = next;
+  if (['', 'ajustes'].includes(route().name)) render();
+}
+async function checkUpdate() {
+  if (!LiveUpdate || update.state === 'CHECKING') return;
+  const before = update;
+  lastCheck = now();
+  showUpdate({ ...before, state: 'CHECKING' });
+  try {
+    showUpdate(await LiveUpdate.check());
+  } catch {
+    // sem internet: uma versão já baixada continua valendo
+    showUpdate(before.state === 'READY' ? before : { ...before, state: 'ERROR' });
+  }
+}
+// Avisa o Android que a tela abriu (senão ele volta para a versão anterior) e procura novidade.
+async function startUpdates() {
+  if (!LiveUpdate) return;
+  await LiveUpdate.ready();
+  checkUpdate();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && now() - lastCheck > CHECK_EVERY_MS) checkUpdate();
+  });
+}
+function updateBanner() {
+  if (update.state === 'READY') {
+    return `<button class="card cta live" data-act="update-apply"><span class="pulse"></span><div><b>Versão ${esc(update.version)} pronta</b><small>Toque pra atualizar agora. Seus dados continuam.</small></div><span class="cta-go">Atualizar</span></button>`;
+  }
+  if (update.state === 'NEEDS_APK') {
+    return `<a class="card cta live" href="${APK_URL}" target="_blank" rel="noopener"><span class="pulse"></span><div><b>Versão ${esc(update.version)} disponível</b><small>Essa precisa ser baixada e instalada por cima.</small></div><span class="cta-go">Baixar</span></a>`;
+  }
+  return '';
+}
+function updateSection() {
+  const status = {
+    CHECKING: 'Procurando atualização...',
+    CURRENT: 'Você está na versão mais nova.',
+    READY: '',
+    NEEDS_APK: '',
+    ERROR: 'Não consegui procurar agora. Confira a internet e tente de novo.',
+  }[update.state];
+  return `<h2 class="sec">Atualização</h2>
+  ${updateBanner()}
+  <div class="card">
+    <p class="opt-title">Versão ${APP_VERSION}</p>
+    <p class="muted small">${LiveUpdate ? `${status} O app procura sozinho quando você abre.` : 'No navegador, a versão nova entra sozinha ao abrir com internet.'}</p>
+    ${LiveUpdate ? `<button class="btn ghost sm" data-act="update-check" ${update.state === 'CHECKING' ? 'disabled' : ''}>Procurar atualização</button>` : ''}
+  </div>`;
 }
 
 // ---------- cores ----------
@@ -224,6 +283,7 @@ function viewHome() {
       : `<button class="btn primary big" data-act="start-pick">Iniciar treino</button>`
   }
 
+  ${updateBanner()}
   ${
     medals.length
       ? `<h2 class="sec">Medalhas ativas</h2><div class="medal-row">${medals
@@ -1162,8 +1222,9 @@ function viewSettings() {
   <h2 class="sec">Backup</h2>
   <div class="card">
     <p class="muted small">Seus dados ficam salvos só neste aparelho. Exporte um backup de vez em quando.</p>
-    <div class="row-btns"><button class="btn ghost" data-act="export">Exportar backup</button><label class="btn ghost">Importar backup<input type="file" accept="application/json,.json" data-input="import" hidden></label></div>
+    <div class="row-btns"><button class="btn ghost" data-act="export">Exportar backup</button><label class="btn ghost">Importar backup<input type="file" ${Backup ? '' : 'accept="application/json,.json"'} data-input="import" hidden></label></div>
   </div>
+  ${updateSection()}
   <button class="btn danger big" data-act="reset">Apagar todos os dados</button>`;
 }
 
@@ -1234,11 +1295,21 @@ function showColorEdit() {
 
 const SETTING_RULES = { weeklyGoal: [1, 7, 1], medalDays: [1, 30, 1] };
 
-function exportBackup() {
+async function exportBackup() {
+  const name = `academia-backup-${S.dateKey(new Date())}.json`;
+  if (Backup) {
+    try {
+      const { saved } = await Backup.save({ name, text: exportJson() });
+      if (saved) toast('Backup salvo');
+    } catch (err) {
+      toast(err.message || 'Não consegui salvar o backup');
+    }
+    return;
+  }
   const blob = new Blob([exportJson()], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `academia-backup-${S.dateKey(new Date())}.json`;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -1479,6 +1550,8 @@ const ACTIONS = {
     save();
     render();
   },
+  'update-check': () => checkUpdate(),
+  'update-apply': () => LiveUpdate.apply(),
   'color-pick': (el) => setColors({ [el.dataset.k]: el.dataset.c }),
   'color-reset': () => setColors({ accent: Theme.DEFAULT_ACCENT, bg: Theme.DEFAULT_BG }),
   'color-custom': (el) => openColorSheet(el.dataset.k),
@@ -1645,6 +1718,7 @@ const VIEWS = {
 window.addEventListener('hashchange', render);
 applyTheme();
 render();
+startUpdates();
 
 // No APK os arquivos já vêm dentro do app; o service worker só serve para a versão web.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor) {

@@ -1,0 +1,3 @@
+# O hash de cada arquivo em update.txt precisa bater com o que o site entrega: texto sempre com LF.
+* text=auto eol=lf
+*.bat text eol=crlf
