@@ -3,7 +3,7 @@ import { state, save, uid, allExercises, exerciseById, exportJson, importJson, r
 import * as S from './stats.js';
 import * as SS from './supersets.js';
 import * as Theme from './theme.js';
-import { SOUND_LIST, playSound, wakeAudio } from './sounds.js';
+import { SOUND_LIST, playSound, renderWav, wakeAudio } from './sounds.js';
 import { APP_VERSION } from './version.js';
 import { lineChart } from './charts.js';
 import { bodyMapSvg, musclesFor, muscleNames } from './muscles.js';
@@ -52,7 +52,7 @@ function medalSvg(size = 40) {
 }
 
 // ---------- atualização automática (só no app instalado) ----------
-const { LiveUpdate, Backup } = window.Capacitor?.Plugins || {};
+const { LiveUpdate, Backup, RestTimer } = window.Capacitor?.Plugins || {};
 const APK_URL = 'https://github.com/onicksantos/app-academia/releases/latest';
 const CHECK_EVERY_MS = 30 * 60000;
 let update = { state: 'CURRENT', version: APP_VERSION }; // CHECKING, CURRENT, READY, NEEDS_APK ou ERROR
@@ -911,28 +911,95 @@ function runConfetti() {
 }
 
 // ---------- Timer de descanso ----------
+// No app instalado quem conta, mostra na barra de notificações e apita é o Android (RestTimerService): a página
+// congela quando o app sai da frente. Aqui a tela só acompanha. No navegador a própria página faz o aviso.
 let rest = null;
-function startRest(sec) {
-  stopRest();
-  wakeAudio(); // estamos num toque: libera o som para quando o descanso acabar
-  rest = { end: now() + sec * 1000, total: sec * 1000, int: setInterval(tickRest, 250) };
+let notifyOn = true; // o app pode mostrar notificações?
+let askedNotify = false;
+let sentSound = '';
+
+function showRest(end, total, native) {
+  if (rest) clearInterval(rest.int);
+  rest = { end, total, native, int: setInterval(tickRest, 250) };
   renderRestBar();
 }
-function stopRest() {
+function clearRest() {
   if (rest) clearInterval(rest.int);
   rest = null;
   renderRestBar();
 }
-function tickRest() {
-  if (!rest) return;
-  if (rest.end - now() <= 0) {
-    stopRest();
+function startRest(sec) {
+  wakeAudio(); // estamos num toque: libera o som para quando o descanso acabar
+  showRest(now() + sec * 1000, sec * 1000, !!RestTimer);
+  sendRest();
+}
+function stopRest() {
+  if (rest?.native) RestTimer.stop();
+  clearRest();
+}
+function restOver() {
+  const { native } = rest;
+  clearRest();
+  if (!native) {
     if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
     playSound(state.settings.restSound, state.settings.volume);
-    toast('Descanso acabou. Próxima série!');
+  }
+  toast('Descanso acabou. Próxima série!');
+}
+function tickRest() {
+  if (rest.end - now() <= 0) restOver();
+  else renderRestBar();
+}
+
+async function sendRest() {
+  if (!rest.native) return;
+  const sent = rest;
+  try {
+    await RestTimer.start({ left: Math.round(sent.end - now()), total: Math.round(sent.total) });
+  } catch {
+    sent.native = false; // o Android recusou: a página avisa, como no navegador
     return;
   }
-  renderRestBar();
+  sendRestSound();
+  if (askedNotify) return;
+  askedNotify = true;
+  setNotify((await RestTimer.askNotifications()).notifications);
+}
+// O Android toca um arquivo pronto, com o som e o volume escolhidos.
+async function sendRestSound() {
+  const { restSound, volume } = state.settings;
+  const key = `${restSound} ${volume}`;
+  if (!RestTimer || key === sentSound) return;
+  sentSound = key;
+  try {
+    const wav = volume ? await renderWav(restSound, volume) : '';
+    if (key === sentSound) await RestTimer.setSound({ wav });
+  } catch {
+    if (key === sentSound) sentSound = ''; // tenta de novo no próximo descanso
+  }
+}
+function setNotify(on) {
+  if (on === notifyOn) return;
+  notifyOn = on;
+  if (route().name === 'ajustes') render();
+}
+// O descanso pode mudar fora daqui: pelos botões da notificação ou com o app fechado e aberto de novo.
+function followRest(s) {
+  setNotify(s.notifications);
+  if (s.running) showRest(s.end, s.total, true);
+  else if (rest?.native) {
+    if (s.ended) restOver();
+    else clearRest();
+  }
+}
+async function startRestSync() {
+  if (!RestTimer) return;
+  const sync = async () => followRest(await RestTimer.state());
+  RestTimer.addListener('change', followRest);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) sync();
+  });
+  sync();
 }
 function renderRestBar() {
   const bar = $('#rest-bar');
@@ -1199,6 +1266,7 @@ function viewSettings() {
     ${row('Medalha de PR fica visível por', 'medalDays', st.medalDays, ' dias')}
     <div class="set-opt">${restSelect(st.restSeconds, 'data-input="default-rest"', false)}</div>
     <p class="muted small">Vale para os exercícios sem descanso próprio. Para mudar um só, escolha na rotina ou durante o treino.</p>
+    ${notifyOn ? '' : '<p class="muted small">As notificações do app estão desligadas: o fim do descanso avisa, mas a contagem não aparece na barra.</p><button class="btn ghost sm" data-act="rest-notify">Ligar notificações</button>'}
   </div>
   <h2 class="sec">Cores</h2>
   <div class="card">
@@ -1240,6 +1308,7 @@ function showVolume(v) {
 function commitVolume() {
   save();
   playSound(state.settings.restSound, state.settings.volume);
+  sendRestSound();
   if (!state.settings.volume) toast('Som desligado: o aviso será só a vibração');
 }
 
@@ -1527,8 +1596,10 @@ const ACTIONS = {
     rest.end = Math.max(now() + 1000, rest.end + d);
     rest.total = Math.max(1000, rest.total + d);
     renderRestBar();
+    sendRest();
   },
   'rest-skip': () => stopRest(),
+  'rest-notify': () => RestTimer.openNotificationSettings(),
   'ex-group': (el) => {
     exFilter.group = el.dataset.group;
     render();
@@ -1565,6 +1636,7 @@ const ACTIONS = {
     save();
     render();
     playSound(el.dataset.id, state.settings.volume);
+    sendRestSound();
     if (!state.settings.volume) toast('O volume está em 0%');
   },
   volume: (el) => {
@@ -1719,6 +1791,7 @@ window.addEventListener('hashchange', render);
 applyTheme();
 render();
 startUpdates();
+startRestSync();
 
 // No APK os arquivos já vêm dentro do app; o service worker só serve para a versão web.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor) {

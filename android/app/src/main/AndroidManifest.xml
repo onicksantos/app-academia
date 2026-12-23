@@ -24,6 +24,16 @@
 
         </activity>
 
+        <!-- Contagem do descanso: continua e apita com o app fora da tela -->
+        <service
+            android:name=".RestTimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Timer de descanso entre séries, iniciado pelo usuário, com aviso sonoro no fim" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -40,4 +50,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- navigator.vibrate() no PR e no fim do descanso -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- timer de descanso na barra de notificações -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 </manifest>

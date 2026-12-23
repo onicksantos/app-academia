@@ -1,5 +1,5 @@
 // Cache do app para funcionar offline. Mude VERSION a cada atualização dos arquivos.
-const VERSION = 'academia-b10';
+const VERSION = 'academia-b11';
 const FILES = [
   './',
   './index.html',

@@ -100,6 +100,35 @@ export function buildSound(ctx, id, volume, t) {
   return master;
 }
 
+// O mesmo som pronto para o Android tocar sozinho: WAV mono de 16 bits em base64.
+export async function renderWav(id, volume) {
+  const rate = 44100;
+  const ctx = new OfflineAudioContext(1, rate * 3, rate);
+  buildSound(ctx, id, volume, 0.02);
+  const samples = (await ctx.startRendering()).getChannelData(0);
+  let n = samples.length;
+  while (n > 1 && Math.abs(samples[n - 1]) < 0.0005) n--; // sem o silêncio do fim
+  const wav = new DataView(new ArrayBuffer(44 + n * 2));
+  const text = (at, s) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  wav.setUint32(4, 36 + n * 2, true);
+  text(8, 'WAVEfmt ');
+  wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true); // PCM
+  wav.setUint16(22, 1, true); // canais
+  wav.setUint32(24, rate, true);
+  wav.setUint32(28, rate * 2, true);
+  wav.setUint16(32, 2, true);
+  wav.setUint16(34, 16, true);
+  text(36, 'data');
+  wav.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) wav.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+  const bytes = new Uint8Array(wav.buffer);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(bin);
+}
+
 let audio = null;
 let current = null;
 

@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SystemBarsPlugin.class);
+        registerPlugin(RestTimerPlugin.class);
         registerPlugin(BackupPlugin.class);
         registerPlugin(LiveUpdatePlugin.class);
         try {
