@@ -112,7 +112,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     ${D.MEALS.map((m) => mealCard(m, list, waiting, before)).join('')}
     ${link('dieta-plano', 'Plano do dia', state.diet.plan.length ? `${plural(state.diet.plan.length, 'item', 'itens')} · ${fmtInt(D.totals(state.diet.plan).kcal)} kcal` : 'Monte sua dieta e só marque o que comeu')}
     ${link('dieta-evolucao', 'Evolução da dieta', 'Calorias e proteína junto com o peso')}
-    <p class="muted small center">Alimentos: Tabela TACO, 4ª edição (NEPA/Unicamp), completada com a USDA. Medidas caseiras são aproximadas.</p>`;
+    <p class="muted small center">Alimentos: Tabela TACO, 4ª edição (NEPA/Unicamp), completada com a USDA. Itens com “(estimativa)” são calculados pelos ingredientes. Medidas caseiras são aproximadas.</p>`;
   }
 
   function homeCard() {

@@ -45,7 +45,7 @@ test('registro usa a medida caseira e guarda os valores do momento', () => {
 });
 
 test('busca acha pelo nome do dia a dia e põe o comum na frente', () => {
-  assert.equal(BASE_COUNT, 606);
+  assert.equal(BASE_COUNT, 761);
   assert.deepEqual(top('arroz branco'), ['Arroz, tipo 1, cozido']);
   assert.deepEqual(top('ovos cozidos'), ['Ovo, de galinha, inteiro, cozido']);
   assert.deepEqual(top('peito de frango grelhado'), ['Frango, peito, sem pele, grelhado']);
@@ -59,6 +59,27 @@ test('busca acha pelo nome do dia a dia e põe o comum na frente', () => {
   assert.deepEqual(searchFoods('  '), []);
   assert.deepEqual(searchFoods('xyzabc'), []);
   assert.equal(searchFoods('arroz', [{ id: 'm1', name: 'Arroz da mãe', custom: true, measures: [] }])[0].id, 'm1');
+});
+
+test('busca acha os alimentos do dia a dia que faltavam na tabela', () => {
+  for (const q of ['coxinha da asa', 'asa de frango', 'drumet', 'tulipa', 'meio da asa']) assert.match(top(q)[0], /^Frango, asa ou coxinha da asa/, q);
+  const expected = {
+    coxinha: /^Coxinha de frango/, 'frango à passarinho': /^Frango, frito/, moela: /moela/, nuggets: /^Nuggets/, bacon: /^Bacon/, salsicha: /^Salsicha/,
+    calabresa: /^Linguiça, calabresa/, pernil: /^Porco, pernil/, salmão: /^Salmão, sem pele, fresco, grelhado/, crepioca: /^Crepioca/, 'uva passa': /^Uva passa/,
+    'hot dog': /^Cachorro-quente/, 'coca zero': /zero$/, 'leite sem lactose': /^Leite, integral/, 'pães': /^Pão/, kibe: /^Quibe/, strogonoff: /^Estrogonofe/,
+  };
+  for (const [q, name] of Object.entries(expected)) assert.match(top(q)[0], name, q);
+});
+
+test('busca prefere a palavra inteira à palavra que só começa igual', () => {
+  const expected = { maçã: /^Maçã/, pera: /^Pêra/, limão: /^Limão/, laranja: /^Laranja, pêra, crua/, mostarda: /^Mostarda, molho/, quibe: /^Quibe,/, coca: /^Refrigerante, tipo cola/ };
+  for (const [q, name] of Object.entries(expected)) assert.match(top(q)[0], name, q);
+  assert.ok(top('maç').length);
+});
+
+test('prato calculado pelos ingredientes vem marcado como estimativa', () => {
+  assert.match(baseFood('rcrepioca').name, /\(estimativa\)$/);
+  assert.equal(D.makeItem(baseFood('rcrepioca'), 'cafe', 1, baseFood('rcrepioca').measures[0]).kcal, 143); // 1 ovo (71,5) + 21,6 g de fécula (71,5)
 });
 
 test('base inteira tem valores plausíveis', () => {
