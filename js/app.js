@@ -9,6 +9,7 @@ import { lineChart } from './charts.js';
 import { bodyMapSvg, musclesFor, muscleNames } from './muscles.js';
 import { mediaFor, parseUserVideo, youtubeSearchUrl } from './media.js';
 import { createDietUi } from './diet-view.js';
+import * as Photos from './photos.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
@@ -285,6 +286,7 @@ function viewHome() {
   }
 
   ${updateBanner()}
+  ${photoBanner()}
   ${
     medals.length
       ? `<h2 class="sec">Medalhas ativas</h2><div class="medal-row">${medals
@@ -1215,6 +1217,7 @@ function viewWeight() {
     <label class="field"><span>Data</span><input id="bw-date" type="date" value="${today}" max="${today}"></label>
     <button class="btn primary" data-act="bw-save">Salvar</button>
   </div>
+  ${photoSection()}
   ${
     sum
       ? `<div class="tiles"><div class="tile"><b>${showNum(sum.last.kg)}</b><small>atual (kg)</small></div>
@@ -1248,6 +1251,110 @@ function saveWeight() {
   save();
   render();
   toast(existing ? 'Peso do dia atualizado' : 'Peso registrado');
+}
+
+// ---------- Fotos de progresso ----------
+let photos = null; // null enquanto não carregou, para não lembrar à toa
+let newPhoto = null; // foto escolhida e ainda não salva: { blob, url }
+
+async function startPhotos() {
+  try {
+    photos = await Photos.loadPhotos();
+    if (['', 'peso'].includes(route().name)) render();
+  } catch {
+    // sem armazenamento de fotos neste navegador: o resto do app segue normal
+  }
+}
+
+function photoBanner() {
+  const r = photos && Photos.photoReminder(photos, S.dateKey(new Date()));
+  if (!r || !r.due) return '';
+  return `<button class="card cta live" data-act="go" data-to="peso"><span class="pulse"></span><div><b>${r.days === null ? 'Tire sua primeira foto de progresso' : 'Hora da foto de progresso'}</b>
+    <small>${r.days === null ? `Depois o app lembra a cada ${Photos.PHOTO_EVERY_DAYS} dias.` : `A última foi há ${r.days} dias.`}</small></div><span class="cta-go">Abrir</span></button>`;
+}
+
+const photoCaption = (p) => {
+  const kg = Photos.weightNear(state.bodyweights, p.date);
+  return `${S.parseDateKey(p.date).toLocaleDateString('pt-BR')}${kg ? ` · ${showNum(kg)} kg` : ''}`;
+};
+
+function photoSection() {
+  if (!photos) return '';
+  const r = Photos.photoReminder(photos, S.dateKey(new Date()));
+  const when = r.days === null ? `Tire a primeira foto e o app lembra você a cada ${Photos.PHOTO_EVERY_DAYS} dias.` : r.due ? `Está na hora: a última foi há ${r.days} dias.` : `Próxima foto em ${r.left} dia${r.left === 1 ? '' : 's'}.`;
+  return `<h2 class="sec">Fotos de progresso</h2>
+  <div class="card">
+    <p class="${r.due && r.days !== null ? '' : 'muted'} small">${when}</p>
+    ${photos.length ? `<div class="photo-row">${photos.map((p) => `<button class="photo" data-act="photo-open" data-id="${esc(p.id)}"><img src="${p.url}" alt="Foto de ${photoCaption(p)}" loading="lazy"><small>${photoCaption(p)}</small></button>`).join('')}</div>` : ''}
+    <div class="row-btns tight"><label class="btn ghost">Adicionar foto<input type="file" accept="image/*" data-input="photo" hidden></label></div>
+    <p class="muted small">As fotos ficam só neste celular e não entram no backup. Guarde as originais na galeria.</p>
+  </div>`;
+}
+
+async function pickPhoto(file) {
+  let blob;
+  try {
+    blob = await Photos.shrinkPhoto(file);
+  } catch {
+    return toast('Não consegui abrir essa foto. Tente uma em JPG ou PNG.');
+  }
+  const url = URL.createObjectURL(blob);
+  const today = S.dateKey(new Date());
+  openModal(
+    sheet(
+      'Nova foto',
+      `<img class="photo-big" src="${url}" alt="Foto escolhida"><label class="field"><span>Data da foto</span><input id="photo-date" type="date" value="${today}" max="${today}"></label>`,
+      '<button class="btn ghost" data-act="close-modal">Cancelar</button><button class="btn primary" data-act="photo-save">Salvar</button>',
+    ),
+    {
+      onClose: () => {
+        newPhoto = null;
+        URL.revokeObjectURL(url);
+      },
+    },
+  );
+  newPhoto = { blob, url };
+}
+
+async function savePhoto() {
+  if (!newPhoto) return;
+  const date = $('#photo-date').value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > S.dateKey(new Date())) return toast('Data inválida');
+  const { blob } = newPhoto;
+  newPhoto = null; // um segundo toque não salva de novo
+  try {
+    photos = Photos.sortPhotos([...photos, await Photos.addPhoto({ id: uid(), date, addedAt: now(), blob })]);
+  } catch {
+    closeModal();
+    return toast('Não consegui salvar a foto. Veja se há espaço no celular.');
+  }
+  closeModal();
+  render();
+  toast('Foto salva');
+}
+
+function openPhoto(id) {
+  const p = photos.find((x) => x.id === id);
+  openModal(
+    sheet(
+      photoCaption(p),
+      `<img class="photo-big" src="${p.url}" alt="Foto de ${photoCaption(p)}">`,
+      `<button class="btn danger" data-act="photo-delete" data-id="${esc(id)}">Apagar</button><button class="btn ghost" data-act="close-modal">Fechar</button>`,
+    ),
+  );
+}
+
+async function removePhoto(id) {
+  if (!(await confirmModal('Apagar foto?', 'Ela sai do app e não dá pra desfazer. A original na galeria não muda.', 'Apagar', { danger: true }))) return;
+  try {
+    await Photos.deletePhoto(id);
+  } catch {
+    return toast('Não consegui apagar a foto');
+  }
+  URL.revokeObjectURL(photos.find((p) => p.id === id).url);
+  photos = photos.filter((p) => p.id !== id);
+  render();
+  toast('Foto apagada');
 }
 
 // ---------- Ajustes ----------
@@ -1292,7 +1399,7 @@ function viewSettings() {
   </div>
   <h2 class="sec">Backup</h2>
   <div class="card">
-    <p class="muted small">Seus dados ficam salvos só neste aparelho. Exporte um backup de vez em quando.</p>
+    <p class="muted small">Seus dados ficam salvos só neste aparelho. Exporte um backup de vez em quando. As fotos de progresso não entram nele.</p>
     <div class="row-btns"><button class="btn ghost" data-act="export">Exportar backup</button><label class="btn ghost">Importar backup<input type="file" ${Backup ? '' : 'accept="application/json,.json"'} data-input="import" hidden></label></div>
   </div>
   ${updateSection()}
@@ -1394,6 +1501,9 @@ const diet = createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, sheet,
 
 const ACTIONS = {
   ...diet.actions,
+  'photo-save': () => savePhoto(),
+  'photo-open': (el) => openPhoto(el.dataset.id),
+  'photo-delete': (el) => removePhoto(el.dataset.id),
   go: (el) => {
     closeModal();
     go(el.dataset.to);
@@ -1652,7 +1762,13 @@ const ACTIONS = {
   },
   export: () => exportBackup(),
   reset: async () => {
-    if (!(await confirmModal('Apagar tudo?', 'Rotinas, treinos, PRs, medalhas, pesos e dieta serão apagados deste aparelho. Não dá pra desfazer.', 'Apagar tudo', { danger: true }))) return;
+    if (!(await confirmModal('Apagar tudo?', 'Rotinas, treinos, PRs, medalhas, pesos, fotos e dieta serão apagados deste aparelho. Não dá pra desfazer.', 'Apagar tudo', { danger: true }))) return;
+    try {
+      await Photos.clearPhotos();
+      photos = [];
+    } catch {
+      if (photos?.length) return toast('Não consegui apagar as fotos. Tente de novo.');
+    }
     resetAll();
     applyTheme();
     stopRest();
@@ -1741,6 +1857,11 @@ document.addEventListener('change', async (ev) => {
     save();
   } else if (kind === 'evo-ex') {
     go(el.value ? `evolucao/${encodeURIComponent(el.value)}` : 'evolucao');
+  } else if (kind === 'photo') {
+    const file = el.files && el.files[0];
+    if (!file) return;
+    await pickPhoto(file);
+    el.value = '';
   } else if (kind === 'import') {
     const file = el.files && el.files[0];
     if (!file) return;
@@ -1801,6 +1922,7 @@ applyTheme();
 render();
 startUpdates();
 startRestSync();
+startPhotos();
 
 // No APK os arquivos já vêm dentro do app; o service worker só serve para a versão web.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor) {
