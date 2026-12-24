@@ -63,8 +63,8 @@ export async function addPhoto(photo) {
 export const deletePhoto = (id) => run('readwrite', (s) => s.delete(id));
 export const clearPhotos = () => run('readwrite', (s) => s.clear());
 
-// Reduz a foto e regrava em JPEG, o que também tira a localização que a câmera guarda no arquivo.
-export async function shrinkPhoto(file) {
+// Abre um arquivo de imagem e passa para `use`; o endereço temporário é liberado no fim.
+export async function withImage(file, use) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -74,6 +74,15 @@ export async function shrinkPhoto(file) {
       img.onerror = reject;
       img.src = url;
     });
+    return await use(img);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Reduz a foto e regrava em JPEG, o que também tira a localização que a câmera guarda no arquivo.
+export const shrinkPhoto = (file) =>
+  withImage(file, async (img) => {
     const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(img.naturalWidth * k);
@@ -82,7 +91,4 @@ export async function shrinkPhoto(file) {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
     if (!blob) throw new Error('sem imagem');
     return blob;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+  });

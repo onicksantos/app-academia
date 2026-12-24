@@ -31,6 +31,7 @@ const finishedWorkouts = () => state.workouts.filter((w) => w.finishedAt).sort((
 
 // ---------- ícones ----------
 const ICON = {
+  barcode: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5v14M7 5v14M13 5v14M21 5v14"/><path d="M10 5v14M17 5v14" stroke-width="3"/></svg>',
   gear: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   up: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>',
@@ -54,7 +55,7 @@ function medalSvg(size = 40) {
 }
 
 // ---------- atualização automática (só no app instalado) ----------
-const { LiveUpdate, Backup, RestTimer, PhotoReminder } = window.Capacitor?.Plugins || {};
+const { LiveUpdate, Backup, RestTimer, PhotoReminder, CameraAccess } = window.Capacitor?.Plugins || {};
 const APK_URL = 'https://github.com/onicksantos/app-academia/releases/latest';
 const CHECK_EVERY_MS = 30 * 60000;
 let update = { state: 'CURRENT', version: APP_VERSION }; // CHECKING, CURRENT, READY, NEEDS_APK ou ERROR
@@ -1511,7 +1512,7 @@ async function exportBackup() {
 
 // ---------- eventos ----------
 // ---------- Dieta ----------
-const diet = createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, sheet, openModal, closeModal, confirmModal, toast, render, go, chartColor, ICON });
+const diet = createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, sheet, openModal, closeModal, confirmModal, toast, render, go, chartColor, ICON, APK_URL, CameraAccess });
 
 const ACTIONS = {
   ...diet.actions,

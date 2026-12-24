@@ -119,13 +119,14 @@ export function averages(series) {
 }
 
 // O que vem do rótulo é por porção; o app guarda por 100 g. Devolve { food } ou { error }.
-export function foodFromLabel({ id, name, portion, label, kcal, p, c, f }) {
+// code = código de barras, quando o alimento veio do leitor.
+export function foodFromLabel({ id, name, portion, label, kcal, p, c, f, code }) {
   if (!name) return { error: 'Dê um nome ao alimento' };
   if (!within(portion, LIMITS.grams)) return { error: 'Coloque quantos gramas tem a porção' };
   if (!(kcal >= 0 && kcal <= portion * 9.5)) return { error: 'Confira as calorias da porção' };
   if ([p, c, f].some((v) => !(v >= 0)) || p + c + f > portion * 1.05) return { error: 'Proteína, carboidrato e gordura passam do peso da porção' };
   const per = 100 / portion;
-  return { food: { id, name, custom: true, kcal: kcal * per, p: p * per, c: c * per, f: f * per, measures: [{ label: label || 'porção', g: portion }] } };
+  return { food: { id, name, custom: true, kcal: kcal * per, p: p * per, c: c * per, f: f * per, measures: [{ label: label || 'porção', g: portion }], ...(code ? { code } : {}) } };
 }
 
 // Calorias bem longe do que os nutrientes somam costumam ser erro de digitação (álcool é a exceção).

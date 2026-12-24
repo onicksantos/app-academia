@@ -3,9 +3,12 @@ import { state, save, uid } from './store.js';
 import * as S from './stats.js';
 import * as D from './diet.js';
 import { baseFood, searchFoods } from './foods.js';
+import { cleanCode, isStoreCode } from './barcode.js';
+import { findProduct } from './products.js';
+import { readPhoto, startCamera } from './scanner.js';
 import { lineChart } from './charts.js';
 
-export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, sheet, openModal, closeModal, confirmModal, toast, render, go, chartColor, ICON }) {
+export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, sheet, openModal, closeModal, confirmModal, toast, render, go, chartColor, ICON, APK_URL, CameraAccess }) {
   const today = () => S.dateKey(new Date());
   const lastKg = () => S.bodyweightSummary(state.bodyweights)?.last.kg || 0;
   const targets = () => D.targetsOf(state.diet, lastKg(), new Date().getFullYear());
@@ -103,7 +106,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     const before = state.diet.log[D.shiftDay(d, -1)] || [];
     const target = targets();
     const link = (to, title, text) => `<button class="card row-card" data-act="go" data-to="${to}"><div><b>${title}</b><small>${text}</small></div><span class="cta-go">›</span></button>`;
-    return `${header('Dieta', { right: `<button class="icon-btn" data-act="go" data-to="dieta-meta" aria-label="Meta diária">${ICON.gear}</button>` })}
+    return `${header('Dieta', { right: `<button class="icon-btn" data-act="diet-scan-day" aria-label="Ler código de barras">${ICON.barcode}</button><button class="icon-btn" data-act="go" data-to="dieta-meta" aria-label="Meta diária">${ICON.gear}</button>` })}
     <div class="day-nav"><button class="icon-btn" data-act="diet-day" data-d="-1" aria-label="Dia anterior">${ICON.back}</button><b>${dayName(d)}</b>
       <button class="icon-btn next" data-act="diet-day" data-d="1" aria-label="Próximo dia" ${d >= today() ? 'disabled' : ''}>${ICON.back}</button></div>
     ${target ? '' : `<button class="card cta live" data-act="go" data-to="dieta-meta"><span class="pulse"></span><div><b>Defina sua meta diária</b><small>Calorias e proteína pelo seu peso e objetivo.</small></div><span class="cta-go">Definir</span></button>`}
@@ -112,7 +115,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     ${D.MEALS.map((m) => mealCard(m, list, waiting, before)).join('')}
     ${link('dieta-plano', 'Plano do dia', state.diet.plan.length ? `${plural(state.diet.plan.length, 'item', 'itens')} · ${fmtInt(D.totals(state.diet.plan).kcal)} kcal` : 'Monte sua dieta e só marque o que comeu')}
     ${link('dieta-evolucao', 'Evolução da dieta', 'Calorias e proteína junto com o peso')}
-    <p class="muted small center">Alimentos: Tabela TACO, 4ª edição (NEPA/Unicamp), completada com a USDA. Itens com “(estimativa)” são calculados pelos ingredientes. Medidas caseiras são aproximadas.</p>`;
+    <p class="muted small center">Alimentos: Tabela TACO, 4ª edição (NEPA/Unicamp), completada com a USDA. Itens com “(estimativa)” são calculados pelos ingredientes. Código de barras: Open Food Facts (licença ODbL). Medidas caseiras são aproximadas.</p>`;
   }
 
   function homeCard() {
@@ -237,7 +240,8 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
   }
 
   // ---------- adicionar alimento ----------
-  // sel: { plan, meal, tab, q } na lista; mais { food, measure, qty, editing } na escolha da quantidade
+  // sel: { plan, meal, tab, q } na lista; mais { food, measure, qty, editing } na escolha da quantidade.
+  // askMeal: veio do leitor no alto do diário, sem refeição escolhida.
   let sel = null;
   function openAdd(meal, plan = false) {
     sel = { plan, meal, tab: 'recentes', q: '' };
@@ -246,7 +250,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
   function showList() {
     openModal(
       `<div class="sheet tall"><div class="sheet-head"><h3>${mealName(sel.meal)}</h3><button class="icon-btn" data-act="close-modal" aria-label="Fechar">${ICON.close}</button></div>
-      <div class="sheet-body"><input class="search" placeholder="Buscar alimento..." data-input="diet-q" value="${esc(sel.q)}" autocomplete="off"><div id="diet-list"></div></div>
+      <div class="sheet-body"><div class="search-row"><input class="search" placeholder="Buscar alimento..." data-input="diet-q" value="${esc(sel.q)}" autocomplete="off"><button class="icon-btn" data-act="diet-scan" aria-label="Ler código de barras">${ICON.barcode}</button></div><div id="diet-list"></div></div>
       <div class="sheet-foot"><button class="btn ghost" data-act="diet-food-new">Criar alimento</button><button class="btn primary" data-act="close-modal">Pronto</button></div></div>`,
     );
     showResults();
@@ -298,7 +302,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
           <input class="step-in" id="diet-qty" inputmode="decimal" data-input="diet-qty" value="${showQtyNum(qty)}" aria-label="Quantidade">
           <button class="step-btn" data-act="diet-qty" data-d="1" aria-label="Mais">+</button></div>
         <div class="tiles" id="diet-preview"></div>
-        ${editing ? `<label class="field"><span>Refeição</span><select data-input="diet-meal">${D.MEALS.map((m) => `<option value="${m.id}" ${m.id === sel.meal ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>` : ''}`,
+        ${editing || sel.askMeal ? `<label class="field"><span>Refeição</span><select data-input="diet-meal">${D.MEALS.map((m) => `<option value="${m.id}" ${m.id === sel.meal ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>` : ''}`,
         editing
           ? '<button class="btn danger" data-act="diet-remove">Remover</button><button class="btn primary" data-act="diet-save">Salvar</button>'
           : '<button class="btn ghost" data-act="diet-list">Voltar</button><button class="btn primary" data-act="diet-save">Adicionar</button>',
@@ -323,7 +327,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
       if (sel.plan) state.diet.plan.push(next);
       else state.diet.log[day()] = [...list, next];
       toast(`${fmtInt(it.kcal)} kcal em ${mealName(sel.meal).toLowerCase()}`);
-      Object.assign(sel, { q: '' });
+      Object.assign(sel, { q: '', askMeal: false });
       showList();
     }
     save();
@@ -336,27 +340,133 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     pick(foodOf(it), it);
   }
 
+  // ---------- código de barras ----------
+  // O APK antigo não tem permissão de câmera; no navegador quem pergunta é ele mesmo.
+  const oldApk = !!window.Capacitor?.isNativePlatform?.() && !CameraAccess;
+  const AIM = 'Aponte para o código, com ele inteiro no quadro.';
+  let scan = null; // { cam, paused } enquanto o leitor está aberto
+  function stopScan() {
+    scan?.cam?.stop();
+    scan = null;
+  }
+  function openScan() {
+    openModal(
+      sheet(
+        'Código de barras',
+        `${oldApk ? '' : `<div class="scan" id="scan-box"><video playsinline muted></video><i></i><button class="btn ghost sm" id="scan-torch" data-act="diet-torch" aria-pressed="false" hidden>Luz</button></div>`}
+        <p id="scan-msg" class="small">${oldApk ? 'Fotografe o código com a câmera do celular e escolha a foto aqui, ou digite os números.' : AIM}</p>
+        <div id="scan-help">${oldApk ? `<p class="muted small">Para ler direto pela câmera, instale uma vez o aplicativo novo por cima deste. Seus dados continuam.</p><div class="row-btns tight"><a class="btn ghost" href="${APK_URL}" target="_blank" rel="noopener">Baixar aplicativo novo</a></div>` : ''}</div>
+        <div class="row-btns tight"><label class="btn ghost">${oldApk ? 'Escolher foto do código' : 'Usar uma foto'}<input type="file" accept="image/*" ${oldApk ? '' : 'capture="environment"'} data-input="diet-code-photo" hidden></label></div>
+        <div class="field"><span>Ou digite os números</span><div class="search-row"><input id="scan-code" inputmode="numeric" maxlength="20" placeholder="7891000100103" autocomplete="off" aria-label="Números do código"><button class="btn primary" data-act="diet-code-typed">Buscar</button></div></div>
+        <p class="muted small">O produto é procurado no Open Food Facts. Só o número do código é enviado.</p>`,
+        sel.askMeal ? '' : '<button class="btn ghost" data-act="diet-list">Voltar</button>',
+      ),
+      { onClose: stopScan },
+    );
+    if (!oldApk) startScan();
+  }
+  async function startScan() {
+    const mine = (scan = { cam: null, paused: false });
+    try {
+      const cam = await startCamera($('#scan-box video'), (code) => {
+        if (scan !== mine) return;
+        navigator.vibrate?.(60);
+        lookup(code);
+      });
+      if (scan !== mine) return cam.stop();
+      mine.cam = cam;
+      $('#scan-torch').hidden = !cam.torch;
+      if ($('#scan-box').hidden) $('#scan-msg').textContent = AIM; // a permissão acabou de ser liberada
+      $('#scan-box').hidden = false;
+      $('#scan-help').innerHTML = '';
+    } catch (err) {
+      if (scan !== mine) return;
+      const blocked = err.name === 'NotAllowedError';
+      $('#scan-box').hidden = true;
+      $('#scan-msg').textContent = `${blocked ? 'A câmera está bloqueada para o app.' : 'Não consegui abrir a câmera.'} Você ainda pode usar uma foto ou digitar os números.`;
+      $('#scan-help').innerHTML = blocked && CameraAccess ? '<div class="row-btns tight"><button class="btn ghost" data-act="diet-camera-settings">Liberar a câmera</button></div>' : '';
+    }
+  }
+  // Fora da tela a câmera desliga; na volta ela religa se estava ligada ou se a permissão acabou de ser mexida.
+  document.addEventListener('visibilitychange', () => {
+    if (!scan) return;
+    if (document.hidden && scan.cam) {
+      scan.cam.stop();
+      scan.cam = null;
+      scan.paused = true;
+    } else if (!document.hidden && scan.paused) startScan();
+  });
+  async function scanPhoto(file) {
+    const msg = $('#scan-msg');
+    msg.textContent = 'Lendo a foto...';
+    let code = null;
+    try {
+      code = await readPhoto(file);
+    } catch {
+      // arquivo que não é imagem: mesma orientação
+    }
+    if (!msg.isConnected) return;
+    if (code) lookup(code);
+    else msg.textContent = 'Não achei o código nessa foto. Tente mais de perto, sem reflexo e com as barras inteiras, ou digite os números.';
+  }
+  async function lookup(code) {
+    const known = state.diet.foods.find((f) => f.code === code);
+    if (known) return pick(known);
+    if (isStoreCode(code)) {
+      return openModal(
+        sheet('Etiqueta do mercado', '<p>Esse código é impresso na balança do mercado e muda a cada compra, então ele não identifica o alimento. Busque pelo nome.</p>', '<button class="btn primary" data-act="diet-list">Buscar pelo nome</button>'),
+      );
+    }
+    let open = true;
+    openModal(sheet('Código de barras', `<p class="empty">Procurando o produto ${code}...</p>`), { onClose: () => (open = false) });
+    let found;
+    try {
+      found = await findProduct(code);
+    } catch {
+      if (!open) return;
+      return openModal(
+        sheet(
+          'Código de barras',
+          `<p>Não consegui procurar o produto ${code} agora. Confira a internet e tente de novo, ou copie os números do rótulo.</p>`,
+          `<button class="btn ghost" data-act="diet-code-manual" data-code="${code}">Usar o rótulo</button><button class="btn primary" data-act="diet-code-retry" data-code="${code}">Tentar de novo</button>`,
+        ),
+      );
+    }
+    if (!open) return;
+    let note = 'Dados do Open Food Facts, preenchidos por usuários. Confira com o rótulo.';
+    if (!found) note = 'Esse produto não está na base. Copie do rótulo os números de uma porção; na próxima leitura ele aparece na hora.';
+    else if (!found.food) note = 'Achei o produto, mas sem a tabela nutricional. Copie do rótulo os números de uma porção.';
+    else if (D.labelLooksOff(found.food)) note = 'Achei o produto, mas as calorias não batem com os nutrientes. Corrija pelo rótulo.';
+    openFoodForm(null, { ...found, code, note });
+  }
+  function mealNow() {
+    const h = new Date().getHours();
+    return h < 10 ? 'cafe' : h < 15 ? 'almoco' : h < 18 ? 'lanche' : 'jantar';
+  }
+
   // ---------- alimento do usuário ----------
-  function openFoodForm(food = null) {
-    const m = food?.measures[0];
-    const v = (k) => (food ? showNum((food[k] * m.g) / 100) : '');
+  // draft = { code, name, food, note } vem do leitor, com o que a base sabe do produto.
+  function openFoodForm(food = null, draft = {}) {
+    const from = food || draft.food;
+    const m = from?.measures[0];
+    const v = (k) => (from ? showNum((from[k] * m.g) / 100) : '');
     const field = (label, id, value, extra = '') => `<label class="field"><span>${label}</span><input id="${id}" value="${value}" ${extra}></label>`;
     const dec = 'inputmode="decimal"';
     openModal(
       sheet(
         food ? 'Editar alimento' : 'Novo alimento',
-        `<p class="muted small">Copie do rótulo os números de uma porção.</p>
-        ${field('Nome', 'df-name', esc(food ? food.name : sel.q), 'maxlength="60" placeholder="Ex.: Whey da minha marca"')}
-        <div class="two">${field('Porção (g)', 'df-portion', m ? showNum(m.g) : '', `${dec} placeholder="30"`)}${field('Nome da porção', 'df-label', m && m.label !== 'porção' ? esc(m.label) : '', 'maxlength="24" placeholder="dosador"')}
+        `<p class="${draft.note ? '' : 'muted '}small">${draft.note || 'Copie do rótulo os números de uma porção.'}</p>
+        ${field('Nome', 'df-name', esc(food ? food.name : draft.code ? draft.name || '' : sel.q), 'maxlength="60" placeholder="Ex.: Whey da minha marca"')}
+        <div class="two">${field('Porção (g ou ml)', 'df-portion', m ? showNum(m.g) : '', `${dec} placeholder="30"`)}${field('Nome da porção', 'df-label', m && m.label !== 'porção' ? esc(m.label) : '', 'maxlength="24" placeholder="dosador"')}
         ${field('Calorias (kcal)', 'df-kcal', v('kcal'), dec)}${field('Proteína (g)', 'df-p', v('p'), dec)}${field('Carboidrato (g)', 'df-c', v('c'), dec)}${field('Gordura (g)', 'df-f', v('f'), dec)}</div>`,
-        `${food ? `<button class="btn danger" data-act="diet-food-delete" data-id="${esc(food.id)}">Excluir</button>` : '<button class="btn ghost" data-act="diet-list">Voltar</button>'}<button class="btn primary" data-act="diet-food-save" data-id="${food ? esc(food.id) : ''}">Salvar</button>`,
+        `${food ? `<button class="btn danger" data-act="diet-food-delete" data-id="${esc(food.id)}">Excluir</button>` : '<button class="btn ghost" data-act="diet-list">Voltar</button>'}<button class="btn primary" data-act="diet-food-save" data-id="${food ? esc(food.id) : ''}" data-code="${esc((food || draft).code || '')}">Salvar</button>`,
       ),
     );
   }
   let warned = '';
-  function saveFood(id) {
+  function saveFood(id, code) {
     const val = (k) => $(`#df-${k}`).value.trim();
-    const label = { id: id || `m-${uid()}`, name: val('name'), portion: num(val('portion')), label: val('label'), kcal: num(val('kcal')), p: num(val('p')), c: num(val('c')), f: num(val('f')) };
+    const label = { id: id || `m-${uid()}`, name: val('name'), portion: num(val('portion')), label: val('label'), kcal: num(val('kcal')), p: num(val('p')), c: num(val('c')), f: num(val('f')), code };
     const { food, error } = D.foodFromLabel(label);
     if (error) return toast(error);
     // Avisa uma vez; tocar de novo em Salvar aceita como está.
@@ -492,9 +602,29 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
         render();
       } else setEntries(entries().filter((it) => it.id !== id));
     },
+    'diet-scan': () => openScan(),
+    'diet-scan-day': () => {
+      sel = { plan: false, meal: mealNow(), tab: 'recentes', q: '', askMeal: true };
+      openScan();
+    },
+    'diet-torch': (el) => {
+      const on = el.getAttribute('aria-pressed') !== 'true';
+      scan?.cam?.torch(on).then(() => el.setAttribute('aria-pressed', on), () => toast('Não consegui ligar a luz'));
+    },
+    'diet-camera-settings': () => {
+      scan.paused = true;
+      CameraAccess.settings();
+    },
+    'diet-code-typed': () => {
+      const code = cleanCode($('#scan-code').value);
+      if (!code) return toast('Confira os números: são 8, 12 ou 13, logo abaixo das barras');
+      lookup(code);
+    },
+    'diet-code-retry': (el) => lookup(el.dataset.code),
+    'diet-code-manual': (el) => openFoodForm(null, { code: el.dataset.code }),
     'diet-food-new': () => openFoodForm(),
     'diet-food-edit': (el) => openFoodForm(customFood(el.dataset.id)),
-    'diet-food-save': (el) => saveFood(el.dataset.id),
+    'diet-food-save': (el) => saveFood(el.dataset.id, el.dataset.code),
     'diet-food-delete': async (el) => {
       const food = customFood(el.dataset.id);
       if (!(await confirmModal('Excluir alimento?', `"${food.name}" sai da busca. O que você já registrou continua.`, 'Excluir', { danger: true }))) return showList();
@@ -541,6 +671,10 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
       sel.qty = num(el.value);
       preview();
     } else if (el.dataset.input === 'diet-meal') sel.meal = el.value;
+    else if (el.dataset.input === 'diet-code-photo') {
+      if (el.files[0]) scanPhoto(el.files[0]);
+      el.value = '';
+    }
     else return false;
     return true;
   }

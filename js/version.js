@@ -1,2 +1,2 @@
 // Gerado por tools/make-update.mjs.
-export const APP_VERSION = '1.14';
+export const APP_VERSION = '1.15';

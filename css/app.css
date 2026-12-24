@@ -378,6 +378,20 @@ div.pick button.pick-txt { text-align: left; }
 .photo small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .photo-big { display: block; max-width: 100%; max-height: 56vh; margin: 0 auto 14px; border-radius: 14px; }
 
+/* ---------- leitor de código de barras ---------- */
+.search-row { display: flex; gap: 8px; align-items: center; }
+.row-btns + .field { margin-top: 14px; }
+.search-row > input { flex: 1; min-width: 0; }
+.search-row > .icon-btn, .search-row > .btn { flex: none; height: 48px; }
+.search-row > .icon-btn { width: 48px; }
+.scan { position: relative; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #000; margin-bottom: 10px; }
+.scan[hidden], .scan .btn[hidden] { display: none; }
+.scan video { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* branca com sombra em qualquer tema: ela fica sobre a imagem da câmera */
+.scan i { position: absolute; inset: 22% 8%; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.scan .btn { position: absolute; right: 8px; bottom: 8px; background: var(--surface); }
+.scan .btn[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+
 /* ---------- modal ---------- */
 .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade 0.18s; }
 .sheet { background: var(--surface); width: 100%; max-width: 560px; max-height: 86vh; border-radius: 22px 22px 0 0; display: flex; flex-direction: column; animation: up 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); padding-bottom: var(--safe-b); }

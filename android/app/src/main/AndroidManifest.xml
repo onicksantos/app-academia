@@ -57,6 +57,13 @@
         </provider>
     </application>
 
+    <!-- Abrir o aplicativo de câmera para fotografar um código de barras -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -69,4 +76,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- rearmar o lembrete da foto depois de reiniciar o celular -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- leitor de código de barras da dieta; o app funciona em aparelho sem câmera -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

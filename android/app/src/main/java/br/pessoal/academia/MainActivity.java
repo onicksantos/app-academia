@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RestTimerPlugin.class);
         registerPlugin(PhotoReminderPlugin.class);
         registerPlugin(BackupPlugin.class);
+        registerPlugin(CameraAccessPlugin.class);
         registerPlugin(LiveUpdatePlugin.class);
         try {
             updates = new UpdateStore(new File(getFilesDir(), "updates"), path -> getAssets().open("public/" + path), nativeBuild());
