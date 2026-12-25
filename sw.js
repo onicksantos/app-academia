@@ -1,5 +1,5 @@
 // Cache do app para funcionar offline. Mude VERSION a cada atualização dos arquivos.
-const VERSION = 'academia-b18';
+const VERSION = 'academia-b19';
 const FILES = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const FILES = [
   './js/foods.js',
   './js/photos.js',
   './js/foods-data.js',
+  './js/progression.js',
   './js/stats.js',
   './js/store.js',
   './js/supersets.js',

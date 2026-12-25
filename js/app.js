@@ -2,6 +2,7 @@ import { GROUPS, groupById } from './catalog.js';
 import { state, save, uid, allExercises, exerciseById, exportJson, importJson, resetAll } from './store.js';
 import * as S from './stats.js';
 import * as SS from './supersets.js';
+import * as P from './progression.js';
 import * as Theme from './theme.js';
 import { SOUND_LIST, playSound, renderWav, wakeAudio } from './sounds.js';
 import { APP_VERSION } from './version.js';
@@ -357,6 +358,7 @@ function startWorkout(routineId) {
           itemId: it.id,
           rest: it.rest,
           ss: it.ss,
+          goal: it.goal,
           sets: [...(it.warmups || []).map((s) => newSet(s.weight, s.reps, true)), ...Array.from({ length: it.sets }, () => newSet(it.weight, it.reps))],
         }))
       : [],
@@ -364,6 +366,43 @@ function startWorkout(routineId) {
   save();
   closeModal();
   go('treino');
+}
+
+// ---------- Progressão ----------
+function seedGoals() {
+  if (P.seedGoals(state.routines, state.workouts, exerciseById)) save();
+}
+const loadText = (t) => (t.weight > 0 ? `${showNum(t.weight)} kg × ${t.reps}` : `${t.reps} reps`);
+// Exercício acrescentado agora: a meta sai do que foi feito na última vez.
+function startingTarget(exId) {
+  const ex = exerciseById(exId);
+  const range = P.rangeOf(null, ex);
+  const last = S.lastAttempt(state.workouts, exId);
+  const next = last && P.nextTarget(last.sets.map((s) => ({ ...s, done: !s.failed })), ex);
+  if (next) return { weight: next.weight, reps: next.reps };
+  const best = S.lastSession(state.workouts, exId);
+  return best ? { weight: best.maxWeight, reps: best.bestReps } : { weight: 0, reps: range ? range[0] : 10 };
+}
+// Aviso no treino de por que a meta é essa.
+function goalLine(goal) {
+  if (!goal) return '';
+  if (goal.kind === 'hold') return `<p class="goal-line"><span>Meta: <b>${loadText(goal)}</b>. Feche todas as séries sem falhar pra subir.</span></p>`;
+  const lighter = goal.kind === 'weight' && goal.weight < goal.from.weight;
+  return `<p class="goal-line up">${ICON.up}<span>${lighter ? 'Menos ajuda' : goal.kind === 'weight' ? 'Subiu a carga' : 'Subiram as repetições'}: ${loadText(goal.from)} → <b>${loadText(goal)}</b></span></p>`;
+}
+function progressionPicker(it, ex) {
+  const range = P.rangeOf(it, ex);
+  const auto = P.defaultRange(ex);
+  const name = ([a, b]) => `${a} a ${b} reps`;
+  const opt = (value, label, on) => `<option value="${value}" ${on ? 'selected' : ''}>${label}</option>`;
+  const picked = String(it.range || '');
+  const ranges = `<label class="rest-pick"><span>Progressão automática</span><select data-input="item-range" data-item="${it.id}">${opt('', auto ? `Padrão (${name(auto)})` : 'Padrão (desligada)', !picked)}${P.RANGES.map((r) => opt(r.join(), name(r), r.join() === picked)).join('')}${auto ? opt('off', 'Desligada', picked === 'off') : ''}</select></label>`;
+  if (!range) return ranges;
+  const next = P.nextIfDone(it, ex);
+  const steps = it.weight > 0
+    ? `<label class="rest-pick"><span>${P.isAssisted(ex) ? 'Tirar de ajuda' : 'Subir a carga em'}</span><select data-input="item-load-step" data-item="${it.id}">${opt('', `Padrão (${showNum(P.defaultLoadStep(ex, it.weight))} kg)`, !it.loadStep)}${P.LOAD_STEPS.map((n) => opt(n, `${showNum(n)} kg`, n === it.loadStep)).join('')}</select></label>`
+    : '';
+  return `${ranges}${steps}<p class="hint plan">Fechando todas as séries sem falhar, o próximo treino vai pra ${loadText(next)}.</p>`;
 }
 
 // ---------- Rotinas ----------
@@ -459,6 +498,7 @@ function viewRoutine(id) {
         </div></div>
       ${prBadge(it.exerciseId)}
       <div class="steppers">${stepper('Séries', it.sets, 'sets', it.id)}${stepper('Reps', it.reps, 'reps', it.id)}${stepper('Carga (kg)', it.weight, 'weight', it.id, showNum(it.weight))}</div>
+      ${progressionPicker(it, ex)}
       ${warmupList(it)}
       ${tag ? '' : restSelect(it.rest, `data-input="item-rest" data-item="${it.id}"`, true)}
       ${above ? `<p class="hint gold">Acima do seu PR. Bate isso no treino e ganha a medalha 🏅</p>` : ''}
@@ -567,8 +607,7 @@ function addToRoutine(routineId, ids, asBlock) {
   if (!r) return;
   const ss = asBlock ? { ss: uid() } : {};
   for (const exId of ids) {
-    const last = S.lastSession(state.workouts, exId);
-    r.items.push({ id: uid(), exerciseId: exId, sets: 3, reps: last ? last.bestReps : 10, weight: last ? last.maxWeight : 0, ...ss });
+    r.items.push({ id: uid(), exerciseId: exId, sets: 3, ...startingTarget(exId), goal: null, ...ss });
   }
   save();
   render();
@@ -579,9 +618,7 @@ function addToWorkout(ids, asBlock) {
   if (!w) return;
   const ss = asBlock ? { ss: uid() } : {};
   for (const exId of ids) {
-    const last = S.lastSession(state.workouts, exId);
-    const weight = last ? last.maxWeight : 0;
-    const reps = last ? last.bestReps : 10;
+    const { weight, reps } = startingTarget(exId);
     w.entries.push({ exerciseId: exId, sets: Array.from({ length: 3 }, () => newSet(weight, reps)), ...ss });
   }
   save();
@@ -641,7 +678,7 @@ function viewWorkout() {
     return `<div class="item-head">${tag ? `<span class="ss-letter">${tag}</span>` : ''}${thumb(ex)}
         ${exTitle(ex, last ? `Última vez: ${last.sets.map(setText).join(', ')}` : 'Primeira vez nesse exercício')}
         <button class="icon-btn sm danger" data-act="entry-remove" data-e="${ei}" aria-label="Remover exercício">${ICON.trash}</button></div>
-      ${prToday ? '<div class="pr-line has-medal">' + medalSvg(22) + '<span><b>PR batido hoje!</b></span></div>' : prBadge(e.exerciseId)}`;
+      ${prToday ? '<div class="pr-line has-medal">' + medalSvg(22) + '<span><b>PR batido hoje!</b></span></div>' : prBadge(e.exerciseId)}${goalLine(e.goal)}`;
   };
   const row = (e, ei, si, label, isNext = false) => {
     const s = e.sets[si];
@@ -753,6 +790,9 @@ async function finishWorkout() {
   if (!sets.some((s) => s.done && !s.warmup)) return toast(sets.some((s) => s.done) ? 'Só o aquecimento não vale: complete uma série normal' : 'Marque pelo menos uma série como feita');
   const pending = sets.filter(SS.isPending).length;
   const failed = sets.filter((s) => s.failed).length;
+  const routine = state.routines.find((x) => x.id === w.routineId);
+  const auto = (it) => !!P.rangeOf(it, exerciseById(it.exerciseId));
+  const fixed = !!routine && routine.items.some((it) => !auto(it) && w.entries.some((e) => e.itemId === it.id));
   const res = await confirmModal(
     'Finalizar treino?',
     [
@@ -762,7 +802,7 @@ async function finishWorkout() {
       .filter(Boolean)
       .join(' ') || 'Todas as séries feitas. Mandou bem!',
     'Finalizar',
-    { checkbox: w.routineId ? 'Atualizar as cargas da rotina com o que fiz hoje' : null },
+    { checkbox: fixed ? 'Atualizar as cargas dos exercícios sem progressão automática' : null },
   );
   if (!res) return;
   const updateRoutine = res === true ? false : res.checked;
@@ -787,26 +827,31 @@ async function finishWorkout() {
   const medals = S.medalsForWorkout(finished, state.workouts);
   state.workouts.push(finished);
   for (const m of medals) state.medals.push({ ...m, id: uid(), date: finished.finishedAt, workoutId: finished.id });
-  if (updateRoutine) {
-    const r = state.routines.find((x) => x.id === w.routineId);
-    if (r) {
-      for (const it of r.items) {
-        const e = finished.entries.find((x) => x.exerciseId === it.exerciseId);
-        const best = e && S.bestSetOf(e.sets);
-        if (best) it.weight = best.weight;
-        const warm = e ? e.sets.filter((s) => s.warmup) : [];
-        (it.warmups || []).forEach((s, i) => warm[i] && (s.weight = warm[i].weight));
+  const next = [];
+  for (const it of routine?.items || []) {
+    const e = w.entries.find((x) => x.itemId === it.id);
+    if (!e || (!auto(it) && !updateRoutine)) continue;
+    if (auto(it)) {
+      const goal = P.nextTarget(e.sets, exerciseById(it.exerciseId), it);
+      if (goal) {
+        Object.assign(it, { weight: goal.weight, reps: goal.reps, goal });
+        next.push({ exerciseId: it.exerciseId, goal });
       }
+    } else {
+      const best = S.bestSetOf(e.sets);
+      if (best) it.weight = best.weight;
     }
+    const warm = e.sets.filter((s) => s.warmup && s.done);
+    (it.warmups || []).forEach((s, i) => warm[i] && (s.weight = warm[i].weight));
   }
   state.activeWorkout = null;
   save();
   stopRest();
   go('');
-  showSummary(finished, medals);
+  showSummary(finished, medals, next);
 }
 
-function showSummary(wk, medals) {
+function showSummary(wk, medals, next = []) {
   const t = S.workoutTotals(wk);
   const mins = Math.max(1, Math.round((new Date(wk.finishedAt) - new Date(wk.startedAt)) / 60000));
   const st = S.weeklyStreak(state.workouts, state.settings.weeklyGoal, now());
@@ -825,6 +870,13 @@ function showSummary(wk, medals) {
                   `<div class="medal-line">${medalSvg(40)}<div><b>${esc(exerciseById(m.exerciseId).name)}</b><small>${esc(S.formatPr(m))} · antes ${esc(S.formatPr({ weight: m.prevWeight, reps: m.prevReps }))}</small></div></div>`,
               )
               .join('')}`
+          : ''
+      }
+      ${
+        next.length
+          ? `<h3 class="sec">Meta do próximo treino</h3><div class="next-list">${next
+              .map(({ exerciseId, goal }) => `<div><span>${esc(exerciseById(exerciseId).name)}<small>${goal.kind === 'hold' ? 'mantém a carga' : goal.kind === 'reps' ? 'sobem as repetições' : goal.weight < goal.from.weight ? 'menos ajuda' : 'sobe a carga'}</small></span><span>${loadText(goal)}</span></div>`)
+              .join('')}</div>`
           : ''
       }`,
       `<button class="btn primary" data-act="close-modal">Fechar</button>`,
@@ -1591,6 +1643,7 @@ const ACTIONS = {
     const d = Number(el.dataset.delta);
     const f = el.dataset.field;
     if (f === 'sets') setRounds(r, it, it.sets + d);
+    else it.goal = null; // meta escolhida à mão
     if (f === 'reps') it.reps = clamp(it.reps + d, 1, 100);
     if (f === 'weight') it.weight = clamp(S.round1(it.weight + d), 0, 1000);
     save();
@@ -1832,6 +1885,7 @@ document.addEventListener('change', async (ev) => {
     if (!it) return;
     const f = el.dataset.field;
     if (f === 'sets') setRounds(r, it, Math.round(num(el.value)) || 1);
+    else it.goal = null; // meta escolhida à mão
     if (f === 'reps') it.reps = clamp(Math.round(num(el.value)) || 1, 1, 100);
     if (f === 'weight') it.weight = clamp(S.round1(num(el.value)), 0, 1000);
     save();
@@ -1840,6 +1894,15 @@ document.addEventListener('change', async (ev) => {
     const s = currentRoutine().items.find((x) => x.id === el.dataset.item).warmups[Number(el.dataset.s)];
     if (el.dataset.field === 'reps') s.reps = clamp(Math.round(num(el.value)) || 1, 1, 100);
     else s.weight = clamp(S.round1(num(el.value)), 0, 1000);
+    save();
+    render();
+  } else if (kind === 'item-range' || kind === 'item-load-step') {
+    const it = currentRoutine()?.items.find((x) => x.id === el.dataset.item);
+    if (!it) return;
+    const key = kind === 'item-range' ? 'range' : 'loadStep';
+    if (!el.value) delete it[key];
+    else it[key] = key === 'loadStep' ? Number(el.value) : el.value;
+    it.goal = null;
     save();
     render();
   } else if (kind === 'item-rest') {
@@ -1886,6 +1949,7 @@ document.addEventListener('change', async (ev) => {
     if (!(await confirmModal('Importar backup?', 'Os dados atuais deste aparelho serão substituídos pelos do arquivo.', 'Importar', { danger: true }))) return;
     try {
       importJson(text);
+      seedGoals();
       applyTheme();
       stopRest();
       go('');
@@ -1935,6 +1999,7 @@ const VIEWS = {
 
 window.addEventListener('hashchange', render);
 applyTheme();
+seedGoals();
 render();
 startUpdates();
 startRestSync();
