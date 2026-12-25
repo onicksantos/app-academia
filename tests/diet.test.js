@@ -106,7 +106,7 @@ test('recentes sem repetir, do mais novo para o mais antigo', () => {
 test('evolução ignora hoje, dias vazios e fora do período', () => {
   const e = (kcal) => ({ kcal, p: 10, c: 0, f: 0 });
   const log = { '2026-12-01': [e(9000)], '2026-12-20': [e(2000), e(100)], '2026-12-21': [], '2026-12-22': [e(1900)], '2026-12-23': [e(300)] };
-  const s = D.dailySeries(log, '2026-12-23', 7);
+  const s = D.dailySeries({ ...D.emptyDiet(), log }, '2026-12-23', 7);
   assert.deepEqual(s.map((x) => [x.day, x.kcal]), [['2026-12-20', 2100], ['2026-12-22', 1900]]);
   assert.deepEqual(D.averages(s), { kcal: 2000, p: 15, c: 0, f: 0 });
   assert.equal(D.averages([]), null);
@@ -166,4 +166,20 @@ test('recompor: 10% abaixo do gasto, com mais proteína que os outros objetivos'
   const teen = { ...man, born: 2010 };
   assert.equal(D.suggestTargets({ ...teen, goal: 'recompor' }, 70, 2026).kcal, D.suggestTargets(teen, 70, 2026).kcal);
   assert.equal(D.normalizeDiet({ profile: { ...man, goal: 'recompor' } }).profile.goal, 'recompor');
+});
+
+test('dia atípico: sai das médias e não cobra o plano, mas o diário continua', () => {
+  const item = { ...D.makeItem(baseFood(searchFoods('arroz branco')[0].id), 'almoco', 100, null), id: 'p1', since: '2026-12-01' };
+  const log = { '2026-12-20': [item], '2026-12-21': [item, item, item], '2026-12-22': [item] };
+  const diet = { ...D.emptyDiet(), plan: [item], log, free: ['2026-12-21'] };
+  assert.deepEqual(D.dailySeries(diet, '2026-12-23', 7).map((x) => x.day), ['2026-12-20', '2026-12-22']);
+  assert.equal(D.averages(D.dailySeries(diet, '2026-12-23', 7)).kcal, item.kcal);
+  assert.equal(D.pendingPlan(diet, '2026-12-21').length, 0);
+  assert.equal(D.pendingPlan(diet, '2026-12-22').length, 1);
+  const back = D.normalizeDiet(JSON.parse(JSON.stringify(diet)));
+  assert.equal(back.log['2026-12-21'].length, 3);
+  assert.deepEqual(back.free, ['2026-12-21']);
+  assert.deepEqual(D.normalizeDiet({ free: ['2026-12-21', '2026-12-21', 'x', 3, null] }).free, ['2026-12-21']);
+  const { free, ...old } = D.emptyDiet();
+  assert.deepEqual(D.normalizeDiet(old), D.emptyDiet());
 });

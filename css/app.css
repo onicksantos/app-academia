@@ -361,6 +361,7 @@ a.btn { text-decoration: none; color: inherit; }
 .water-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
 .water-btns .btn { padding: 0 2px; min-width: 0; font-size: clamp(12px, 3.9vw, 14px); white-space: nowrap; }
 .water-undo { margin-top: 8px; }
+.row-btns.free-btn { margin-bottom: 12px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .stepper-row.qty { margin: 6px 0 14px; }

@@ -85,8 +85,12 @@ export function shiftDay(key, days) {
   return dateKey(d);
 }
 
+// Dia atípico: sem meta, sem cobrança do plano e fora das médias. O que for anotado continua no diário.
+export const isFreeDay = (diet, day) => diet.free.includes(day);
+
 // Itens do plano que ainda não foram marcados no dia. O plano não vale para dias antes de o item existir.
 export function pendingPlan(diet, day) {
+  if (isFreeDay(diet, day)) return [];
   const done = new Set((diet.log[day] || []).map((it) => it.plan).filter(Boolean));
   return diet.plan.filter((it) => it.since <= day && !done.has(it.id));
 }
@@ -103,11 +107,11 @@ export function recentItems(log, limit = 20) {
   return [...seen.values()];
 }
 
-// Dias com registro no período, sem o dia de hoje, que ainda não acabou.
-export function dailySeries(log, today, days) {
+// Dias com registro no período, sem os atípicos e sem o dia de hoje, que ainda não acabou.
+export function dailySeries({ log, free }, today, days) {
   const from = shiftDay(today, -days);
   return Object.keys(log)
-    .filter((d) => d >= from && d < today && log[d].length)
+    .filter((d) => d >= from && d < today && log[d].length && !free.includes(d))
     .sort()
     .map((day) => ({ day, ...totals(log[day]) }));
 }
@@ -136,11 +140,12 @@ export function labelLooksOff({ kcal, p, c, f }) {
 }
 
 // ---------- leitura do que está salvo ----------
-export const emptyDiet = () => ({ profile: null, manual: null, foods: [], meals: [], plan: [], log: {}, water: {}, waterGoal: null });
+export const emptyDiet = () => ({ profile: null, manual: null, foods: [], meals: [], plan: [], log: {}, free: [], water: {}, waterGoal: null });
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const nums = (o, keys) => keys.every((k) => Number.isFinite(o[k]) && o[k] >= 0);
 const validItem = (it) => !!it && nums(it, ['g', 'qty', 'kcal', 'p', 'c', 'f']) && it.g > 0 && it.qty > 0 && typeof it.name === 'string' && typeof it.food === 'string' && !!byId(MEALS, it.meal);
+const validDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day);
 const validFood = (f) => !!f && typeof f.id === 'string' && typeof f.name === 'string' && nums(f, ['kcal', 'p', 'c', 'f']) && arr(f.measures).every((m) => m && m.g > 0);
 
 export function normalizeDiet(raw) {
@@ -148,12 +153,12 @@ export function normalizeDiet(raw) {
   const log = {};
   for (const [day, items] of Object.entries(d.log && typeof d.log === 'object' ? d.log : {})) {
     const ok = arr(items).filter(validItem);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(day) && ok.length) log[day] = ok;
+    if (validDay(day) && ok.length) log[day] = ok;
   }
   const water = {};
   for (const [day, list] of Object.entries(d.water && typeof d.water === 'object' ? d.water : {})) {
     const ok = arr(list).filter((ml) => within(ml, LIMITS.water));
-    if (/^\d{4}-\d{2}-\d{2}$/.test(day) && ok.length) water[day] = ok;
+    if (validDay(day) && ok.length) water[day] = ok;
   }
   return {
     profile: validProfile(d.profile) ? d.profile : null,
@@ -162,6 +167,7 @@ export function normalizeDiet(raw) {
     meals: arr(d.meals).filter((m) => m && typeof m.name === 'string' && arr(m.items).length && m.items.every(validItem)),
     plan: arr(d.plan).filter((it) => validItem(it) && typeof it.since === 'string'),
     log,
+    free: [...new Set(arr(d.free).filter(validDay))],
     water,
     waterGoal: within(d.waterGoal, LIMITS.waterGoal) ? d.waterGoal : null,
   };

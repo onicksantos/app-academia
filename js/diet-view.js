@@ -50,6 +50,16 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     </div>`;
   }
 
+  // ---------- dia atípico ----------
+  function freeCard() {
+    if (!D.isFreeDay(state.diet, day())) return '<div class="row-btns tight free-btn"><button class="btn ghost" data-act="diet-free">Marcar como dia atípico</button></div>';
+    return `<div class="card">
+      <div class="meal-head"><h2>Dia atípico</h2></div>
+      <p class="muted small">Sem meta de calorias neste dia. Anotar o que comeu é opcional e não entra nas médias.</p>
+      <button class="btn ghost sm" data-act="diet-free">Voltar ao dia normal</button>
+    </div>`;
+  }
+
   // ---------- água ----------
   const liters = (ml) => String(round2(ml / 1000)).replace('.', ',');
   function waterCard() {
@@ -104,13 +114,15 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
     const list = entries();
     const waiting = D.pendingPlan(state.diet, d);
     const before = state.diet.log[D.shiftDay(d, -1)] || [];
-    const target = targets();
+    const free = D.isFreeDay(state.diet, d);
+    const target = free ? null : targets();
     const link = (to, title, text) => `<button class="card row-card" data-act="go" data-to="${to}"><div><b>${title}</b><small>${text}</small></div><span class="cta-go">›</span></button>`;
     return `${header('Dieta', { right: `<button class="icon-btn" data-act="diet-scan-day" aria-label="Ler código de barras">${ICON.barcode}</button><button class="icon-btn" data-act="go" data-to="dieta-meta" aria-label="Meta diária">${ICON.gear}</button>` })}
     <div class="day-nav"><button class="icon-btn" data-act="diet-day" data-d="-1" aria-label="Dia anterior">${ICON.back}</button><b>${dayName(d)}</b>
       <button class="icon-btn next" data-act="diet-day" data-d="1" aria-label="Próximo dia" ${d >= today() ? 'disabled' : ''}>${ICON.back}</button></div>
-    ${target ? '' : `<button class="card cta live" data-act="go" data-to="dieta-meta"><span class="pulse"></span><div><b>Defina sua meta diária</b><small>Calorias e proteína pelo seu peso e objetivo.</small></div><span class="cta-go">Definir</span></button>`}
-    ${summary(D.totals(list), target)}
+    ${target || free ? '' : `<button class="card cta live" data-act="go" data-to="dieta-meta"><span class="pulse"></span><div><b>Defina sua meta diária</b><small>Calorias e proteína pelo seu peso e objetivo.</small></div><span class="cta-go">Definir</span></button>`}
+    ${free && !list.length ? '' : summary(D.totals(list), target)}
+    ${freeCard()}
     ${waterCard()}
     ${D.MEALS.map((m) => mealCard(m, list, waiting, before)).join('')}
     ${link('dieta-plano', 'Plano do dia', state.diet.plan.length ? `${plural(state.diet.plan.length, 'item', 'itens')} · ${fmtInt(D.totals(state.diet.plan).kcal)} kcal` : 'Monte sua dieta e só marque o que comeu')}
@@ -121,11 +133,13 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
   function homeCard() {
     const target = targets();
     const t = D.totals(state.diet.log[today()] || []);
-    const text = target
-      ? `<b>${fmtInt(t.kcal)} de ${fmtInt(target.kcal)} kcal</b><small>Proteína ${fmtInt(t.p)} de ${fmtInt(target.p)} g</small>${bar(t.kcal, target.kcal, 'var(--accent)')}`
-      : t.kcal
-        ? `<b>${fmtInt(t.kcal)} kcal hoje</b><small>Defina uma meta para acompanhar</small>`
-        : '<b>Contar calorias</b><small>Defina sua meta e registre o que comeu</small>';
+    const text = D.isFreeDay(state.diet, today())
+      ? `<b>Dia atípico</b><small>${t.kcal ? `${fmtInt(t.kcal)} kcal anotadas, sem meta hoje` : 'Sem meta de calorias hoje'}</small>`
+      : target
+        ? `<b>${fmtInt(t.kcal)} de ${fmtInt(target.kcal)} kcal</b><small>Proteína ${fmtInt(t.p)} de ${fmtInt(target.p)} g</small>${bar(t.kcal, target.kcal, 'var(--accent)')}`
+        : t.kcal
+          ? `<b>${fmtInt(t.kcal)} kcal hoje</b><small>Defina uma meta para acompanhar</small>`
+          : '<b>Contar calorias</b><small>Defina sua meta e registre o que comeu</small>';
     const water = `<small>Água ${liters(D.waterOf(state.diet, today()))} de ${liters(D.waterGoalOf(state.diet, lastKg()))} L</small>`;
     return `<h2 class="sec">Dieta de hoje</h2><button class="card row-card" data-act="diet-today"><div>${text}${water}</div><span class="cta-go">›</span></button>`;
   }
@@ -219,10 +233,11 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
   // ---------- evolução ----------
   let period = 30;
   function viewTrend() {
-    const list = D.dailySeries(state.diet.log, today(), period);
+    const list = D.dailySeries(state.diet, today(), period);
     const avg = D.averages(list);
     const target = targets();
     const from = D.shiftDay(today(), -period);
+    const freeDays = state.diet.free.filter((d) => d >= from && d < today()).length;
     const weights = (S.bodyweightSummary(state.bodyweights)?.sorted || []).filter((e) => e.date >= from);
     const t = (d) => S.parseDateKey(d).getTime();
     const chart = (title, points, opts) => `<h2 class="sec">${title}</h2><div class="card">${lineChart(points, { highlightMax: false, ...opts })}</div>`;
@@ -235,6 +250,7 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
       ${chart('Proteína (g)', list.map((x) => ({ t: t(x.day), y: x.p })), { color: chartColor('#4dabf7'), unit: 'g', target: target?.p })}`
         : '<p class="empty">Os gráficos começam amanhã, com o primeiro dia completo de registro.</p>'
     }
+    ${freeDays ? `<p class="muted small center">${plural(freeDays, 'dia atípico ficou', 'dias atípicos ficaram')} fora das médias e dos gráficos.</p>` : ''}
     ${weights.length ? chart('Peso (kg)', weights.map((e) => ({ t: t(e.date), y: e.kg })), { color: chartColor('#38d9a9'), unit: 'kg' }) : ''}
     ${avg && target ? '<p class="muted small center">A linha tracejada é a sua meta de hoje. O dia atual só entra depois que acabar.</p>' : ''}`;
   }
@@ -538,6 +554,14 @@ export function createDietUi({ $, esc, num, showNum, fmtInt, fmtDay, header, she
       const next = D.shiftDay(day(), Number(el.dataset.d));
       pickedDay = next >= today() ? null : next;
       render();
+    },
+    'diet-free': () => {
+      const d = day();
+      const on = !D.isFreeDay(state.diet, d);
+      state.diet.free = on ? [...state.diet.free, d] : state.diet.free.filter((x) => x !== d);
+      save();
+      render();
+      toast(on ? 'Dia atípico marcado' : 'A meta voltou a valer neste dia');
     },
     'diet-add': (el) => openAdd(el.dataset.meal),
     'diet-plan-add': (el) => openAdd(el.dataset.meal, true),
