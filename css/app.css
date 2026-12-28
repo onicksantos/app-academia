@@ -198,6 +198,8 @@ input[type='date'] { color-scheme: var(--scheme); }
 .progress div { height: 100%; background: var(--accent); transition: width 0.3s; }
 .progress .failed { background: var(--red); opacity: 0.65; }
 .entry.pr-today { border-color: rgba(255, 212, 59, 0.6); box-shadow: 0 0 0 1px rgba(255, 212, 59, 0.2), 0 8px 30px -12px rgba(255, 212, 59, 0.35); }
+.entry-tools { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.entry-tools .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; height: 34px; }
 .set-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .set-row { display: grid; grid-template-columns: 28px 1fr 1fr 44px 44px; align-items: center; gap: 6px; background: var(--surface-2); border-radius: 12px; padding: 6px; border: 1px solid transparent; transition: background 0.2s; }
 .set-head { display: grid; grid-template-columns: 28px 1fr 1fr 44px 44px; gap: 6px; padding: 0 7px; color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }

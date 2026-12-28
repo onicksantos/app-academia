@@ -77,3 +77,47 @@ test('aquecimento forma voltas próprias e não desalinha as séries do biset', 
   entries[1].sets.unshift(s({ warmup: true }));
   assert.equal(SS.nextInRound(entries, 0, 0), 1, 'os dois aquecem: um seguido do outro');
 });
+
+// ---------- trocar exercício no meio do treino ----------
+const mk = (o = {}) => ({ w: 10, done: false, failed: false, ...o });
+const fresh = (s) => mk({ w: 50, ...(s.warmup && { warmup: true }) });
+const brief = (l) => l.map((e) => `${e.exerciseId}:${e.sets.map((s) => (s.warmup ? 'q' : '') + s.w + (s.done ? 'v' : s.failed ? 'x' : '')).join(',')}`).join(' ');
+
+test('trocar antes de começar: mesmo lugar, mesmas séries e descanso, sem ligação com a rotina', () => {
+  const l = [{ exerciseId: 'A', sets: [mk()] }, { exerciseId: 'B', itemId: 'i', goal: {}, rest: 60, sets: [mk({ warmup: true }), mk(), mk()] }];
+  assert.equal(SS.swapExercise(l, 1, 'N', fresh), 0);
+  assert.equal(brief(l), 'A:10 N:q50,50,50');
+  assert.deepEqual([l[1].rest, l[1].itemId, l[1].goal], [60, undefined, undefined]);
+});
+
+test('trocar no meio: as marcadas ficam no antigo e o novo leva as que faltam', () => {
+  const l = [{ exerciseId: 'A', itemId: 'i', sets: [mk({ done: true }), mk({ failed: true }), mk(), mk()] }, { exerciseId: 'B', sets: [mk()] }];
+  assert.equal(SS.swapExercise(l, 0, 'N', fresh), 2);
+  assert.equal(brief(l), 'A:10v,10x N:50,50 B:10');
+  assert.deepEqual([l[0].itemId, l[0].moved], ['i', 2]);
+  assert.equal(SS.swapExercise(l, 0, 'M', fresh), null, 'nada para fazer: não troca');
+  assert.equal(brief(l), 'A:10v,10x N:50,50 B:10');
+});
+
+test('só o aquecimento feito: ele passa para o novo', () => {
+  const l = [{ exerciseId: 'A', sets: [mk({ warmup: true, done: true }), mk()] }];
+  assert.equal(SS.swapExercise(l, 0, 'N', fresh), 0);
+  assert.equal(brief(l), 'N:q10v,50');
+});
+
+test('trocar no meio do biset mantém o biset e a ordem das voltas', () => {
+  const l = [{ exerciseId: 'Z', sets: [mk()] }, { exerciseId: 'A', ss: 'x', sets: [mk({ done: true }), mk(), mk()] }, { exerciseId: 'B', ss: 'x', sets: [mk({ done: true }), mk(), mk()] }];
+  SS.swapExercise(l, 2, 'N', fresh);
+  assert.equal(brief(l), 'Z:10 B:10v A:10v,10,10 N:50,50');
+  assert.deepEqual(SS.blocksOf(l).map((b) => b.length), [1, 1, 2]);
+  const rounds = () => SS.roundsOf(SS.blockAt(l, 2)).map((r) => r.cells.map((c) => `${c.index}:${c.si}`).join(' '));
+  assert.deepEqual(rounds(), ['2:0', '2:1 3:0', '2:2 3:1']);
+  assert.equal(SS.nextInRound(l, 2, 1), 3);
+  l[2].sets[1].done = l[3].sets[0].done = true;
+  assert.equal(SS.nextInRound(l, 3, 0), null);
+  SS.swapExercise(l, 3, 'M', fresh);
+  assert.equal(brief(l), 'Z:10 B:10v N:50v A:10v,10v,10 M:50');
+  assert.deepEqual(SS.roundsOf(SS.blockAt(l, 3)).map((r) => r.cells.map((c) => `${c.index}:${c.si}`).join(' ')), ['3:0', '3:1', '3:2 4:0']);
+  SS.splitBlock(l, 3);
+  assert.equal(l[4].from, undefined);
+});
