@@ -56,7 +56,7 @@ test('usa a média do que foi feito e a carga realmente usada', () => {
   assert.deepEqual(pick(P.nextTarget([set(40, 12), set(40, 9), set(40, 5)], supino, item)), [40, 8, 'reps']); // uma abaixo do mínimo
   assert.deepEqual(pick(P.nextTarget(three(50, 6), supino, item)), [50, 8, 'reps']);
   assert.deepEqual(pick(P.nextTarget(three(35, 6), supino, item)), [35, 8, 'reps']);
-  assert.deepEqual(pick(P.nextTarget([set(40, 8), set(40, 8), set(30, 12)], supino, item)), [40, 6, 'hold']); // baixou o peso numa
+  assert.deepEqual(pick(P.nextTarget([set(40, 8), set(40, 8), set(30, 12)], supino, item)), [42, 6, 'weight']); // baixou o peso numa, mas não falhou em nenhuma
   // fez menos que a meta sem marcar falha: não desce nem sobe
   assert.deepEqual(pick(P.nextTarget(three(40, 6), supino, { weight: 40, reps: 8 })), [40, 8, 'hold']);
 });
@@ -99,15 +99,89 @@ test('todo o acervo progride sem número inválido', () => {
   }
 });
 
-test('rotina antiga ganha a meta do último treino, menos a que foi mudada à mão', () => {
-  const item = (id, exerciseId, weight, reps, extra = {}) => ({ id, exerciseId, sets: 3, weight, reps, ...extra });
-  const routines = [{ id: 'r', items: [item('1', supino.id, 40, 8), item('2', rosca.id, 25, 8), item('3', 'flexao', 0, 10, { goal: null }), item('4', 'leg-press-45', 100, 8), item('5', 'mesa-flexora', 30, 8)] }];
-  const workouts = [
-    { finishedAt: '2026-12-20T10:00:00', routineId: 'r', entries: [{ exerciseId: supino.id, sets: three(38, 8) }] },
-    { finishedAt: '2026-12-22T10:00:00', routineId: 'r', entries: [{ exerciseId: supino.id, sets: three(40, 8) }, { exerciseId: rosca.id, sets: three(20, 10) }, { exerciseId: 'flexao', sets: three(0, 10) }, { exerciseId: 'leg-press-45', sets: [set(100, 8), set(100, 8)] }] },
-    { finishedAt: '2026-12-23T10:00:00', routineId: 'outra', entries: [{ exerciseId: supino.id, sets: three(90, 8) }] },
-  ];
-  assert.equal(P.seedGoals(routines, workouts, exerciseById), true);
-  assert.deepEqual(routines[0].items.map((x) => [x.weight, x.reps, x.goal?.kind]), [[42, 6, 'weight'], [25, 8, undefined], [0, 10, undefined], [100, 8, 'hold'], [30, 8, undefined]]);
-  assert.equal(P.seedGoals(routines, workouts, exerciseById), false);
+// ---------- a meta nunca fica abaixo do PR ----------
+const press = ex('desenvolvimento-halter'); // 6 a 8, de 2 em 2 kg
+const day = (n) => `2026-12-${String(n).padStart(2, '0')}T10:00:00.000Z`;
+const wk = (n, exercise, sets, extra = {}) => ({ finishedAt: day(n), routineId: extra.routineId || 'r', entries: [{ exerciseId: exercise.id, sets: sets.filter((s) => s.done || s.failed), skipped: sets.filter((s) => !s.done && !s.failed).length, ...extra.entry }] });
+const item = (exercise, weight, reps, extra = {}) => ({ id: exercise.id, exerciseId: exercise.id, sets: 3, weight, reps, ...extra });
+// Finaliza um treino como o app faz: o histórico já inclui o treino de hoje.
+const finish = (sets, exercise, it, before = []) => pick(P.nextTarget(sets, exercise, it, P.bestRecord([...before, wk(20, exercise, sets)], exercise, it, 'r')));
+const raised = (it, workouts, id = 'r') => {
+  const routines = [{ id, items: [it] }];
+  const changed = P.raiseToRecords(routines, workouts, exerciseById);
+  return [it.weight, it.reps, changed];
+};
+
+test('PR de 10 kg x 8 pede 12 kg x 6, venha de onde vier', () => {
+  assert.deepEqual(finish(three(10, 8), press, item(press, 10, 6)), [12, 6, 'weight']);
+  // o caso da tela: 10x6 parado na rotina com PR de 10x8
+  assert.deepEqual(raised(item(press, 10, 6, { goal: null }), [wk(10, press, three(10, 8)), wk(12, press, three(10, 6))]), [12, 6, true]);
+  // falhou nos 12 e terminou com 10: a meta de 12 continua, e a que já tinha caído volta
+  const dropped = [fail(12, 4), set(10, 8), set(10, 8)];
+  assert.deepEqual(finish(dropped, press, item(press, 12, 6)), [12, 6, 'hold']);
+  assert.deepEqual(raised(item(press, 10, 6), [wk(10, press, dropped)]), [12, 6, true]);
+  // PR feito em outra rotina
+  assert.deepEqual(raised(item(press, 8, 8), [wk(10, press, three(10, 8), { routineId: 'outra' })]), [12, 6, true]);
+  // uma série em cada peso, sem falhar
+  assert.deepEqual(finish([set(8, 8), set(8, 8), set(10, 8)], press, item(press, 8, 8)), [12, 6, 'weight']);
+});
+
+test('falhou na carga do PR: repete o PR, sem subir nem descer', () => {
+  const sets = [set(10, 8), set(10, 8), fail(10, 5)];
+  assert.deepEqual(finish(sets, press, item(press, 10, 6)), [10, 8, 'hold']);
+  assert.deepEqual(finish([set(10, 8), set(10, 8), skip(10, 8)], press, item(press, 10, 6)), [10, 8, 'hold']);
+  assert.deepEqual(raised(item(press, 10, 6), [wk(10, press, sets)]), [10, 8, true]);
+  assert.deepEqual(raised(item(press, 10, 8), [wk(10, press, sets)]), [10, 8, false]);
+  // treino antigo, sem o número de séries puladas: vale a quantidade da rotina
+  const old = wk(10, press, [set(10, 8), set(10, 8)], { entry: { skipped: undefined } });
+  assert.deepEqual(raised(item(press, 10, 6), [old]), [10, 8, true]);
+});
+
+test('dia mais leve não derruba a meta', () => {
+  const before = [wk(10, press, three(10, 8))];
+  assert.deepEqual(finish(three(8, 8), press, item(press, 12, 6), before), [12, 6, 'hold']);
+  assert.deepEqual(finish(three(10, 6), press, item(press, 12, 6), before), [12, 6, 'hold']);
+  assert.deepEqual(finish(three(12, 6), press, item(press, 12, 6), before), [12, 8, 'reps']);
+});
+
+test('PR com menos repetições que o mínimo não vira meta', () => {
+  assert.deepEqual(raised(item(press, 10, 8), [wk(10, press, [set(20, 1)])]), [10, 8, false]);
+});
+
+test('meta mudada à mão vale mais que o histórico de antes', () => {
+  const it = item(press, 6, 8, { since: day(15) });
+  const before = [wk(10, press, three(10, 8))];
+  assert.deepEqual(raised({ ...it }, before), [6, 8, false]);
+  assert.deepEqual(finish(three(6, 8), press, it, before), [7, 6, 'weight']);
+});
+
+test('peso corporal, graviton e desligado', () => {
+  const flexao = ex('flexao');
+  assert.deepEqual(raised(item(flexao, 0, 10), [wk(10, flexao, [set(0, 20), set(0, 14), set(0, 12)])]), [0, 20, true]);
+  const grav = ex('barra-fixa-graviton');
+  assert.deepEqual(raised(item(grav, 40, 8), [wk(10, grav, three(30, 8))]), [25, 6, true]);
+  assert.deepEqual(raised(item(grav, 20, 6), [wk(10, grav, three(30, 8))]), [20, 6, false]);
+  assert.deepEqual(raised(item(press, 10, 6, { range: 'off' }), [wk(10, press, three(10, 8))]), [10, 6, false]);
+  assert.deepEqual(raised(item(ex('esteira'), 0, 10), [wk(10, ex('esteira'), three(0, 30))]), [0, 10, false]);
+});
+
+test('em todo o acervo, a meta depois de qualquer treino não fica abaixo do PR', () => {
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (const e of CATALOG) {
+    const range = P.defaultRange(e);
+    if (!range) continue;
+    const history = [];
+    let it = item(e, 20, range[0]);
+    for (let i = 1; i <= 15; i++) {
+      const sets = Array.from({ length: 3 }, () => { const s = [Math.max(0, it.weight + (rnd(3) - 1) * 2), range[0] + rnd(5)]; return [set, set, set, fail, skip][rnd(5)](...s); });
+      history.push(wk(i, e, sets));
+      const record = P.bestRecord(history, e, it, 'r');
+      const t = P.nextTarget(sets, e, it, record);
+      if (t) it = { ...it, weight: t.weight, reps: t.reps };
+      if (!record || !t) continue;
+      const lighter = P.isAssisted(e) ? it.weight > record.weight : it.weight < record.weight;
+      assert.ok(!lighter && !(it.weight === record.weight && it.reps < record.reps), `${e.id}: ${it.weight}x${it.reps} com PR ${record.weight}x${record.reps}`);
+    }
+  }
 });

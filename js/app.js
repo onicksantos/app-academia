@@ -368,35 +368,42 @@ function startWorkout(routineId) {
   go('treino');
 }
 
-// ---------- Progressão ----------
-function seedGoals() {
-  if (P.seedGoals(state.routines, state.workouts, exerciseById)) save();
+// ---------- Carga dinâmica ----------
+const dynamicRange = (it, ex) => (state.settings.dynamicLoad ? P.rangeOf(it, ex) : null);
+function raiseGoals() {
+  if (state.settings.dynamicLoad && P.raiseToRecords(state.routines, state.workouts, exerciseById)) save();
+}
+// Meta escolhida à mão vale mais que o histórico de antes dela.
+function manualTarget(it) {
+  it.goal = null;
+  it.since = new Date().toISOString();
 }
 const loadText = (t) => (t.weight > 0 ? `${showNum(t.weight)} kg × ${t.reps}` : `${t.reps} reps`);
 // Exercício acrescentado agora: a meta sai do que foi feito na última vez.
 function startingTarget(exId) {
   const ex = exerciseById(exId);
   const range = P.rangeOf(null, ex);
-  const last = S.lastAttempt(state.workouts, exId);
-  const next = last && P.nextTarget(last.sets.map((s) => ({ ...s, done: !s.failed })), ex);
+  const last = state.settings.dynamicLoad && S.lastAttempt(state.workouts, exId);
+  const next = last && P.nextTarget(last.sets.map((s) => ({ ...s, done: !s.failed })), ex, null, P.bestRecord(state.workouts, ex));
   if (next) return { weight: next.weight, reps: next.reps };
   const best = S.lastSession(state.workouts, exId);
   return best ? { weight: best.maxWeight, reps: best.bestReps } : { weight: 0, reps: range ? range[0] : 10 };
 }
 // Aviso no treino de por que a meta é essa.
 function goalLine(goal) {
-  if (!goal) return '';
+  if (!goal || !state.settings.dynamicLoad) return '';
   if (goal.kind === 'hold') return `<p class="goal-line"><span>Meta: <b>${loadText(goal)}</b>. Feche todas as séries sem falhar pra subir.</span></p>`;
   const lighter = goal.kind === 'weight' && goal.weight < goal.from.weight;
   return `<p class="goal-line up">${ICON.up}<span>${lighter ? 'Menos ajuda' : goal.kind === 'weight' ? 'Subiu a carga' : 'Subiram as repetições'}: ${loadText(goal.from)} → <b>${loadText(goal)}</b></span></p>`;
 }
 function progressionPicker(it, ex) {
+  if (!state.settings.dynamicLoad) return '';
   const range = P.rangeOf(it, ex);
   const auto = P.defaultRange(ex);
   const name = ([a, b]) => `${a} a ${b} reps`;
   const opt = (value, label, on) => `<option value="${value}" ${on ? 'selected' : ''}>${label}</option>`;
   const picked = String(it.range || '');
-  const ranges = `<label class="rest-pick"><span>Progressão automática</span><select data-input="item-range" data-item="${it.id}">${opt('', auto ? `Padrão (${name(auto)})` : 'Padrão (desligada)', !picked)}${P.RANGES.map((r) => opt(r.join(), name(r), r.join() === picked)).join('')}${auto ? opt('off', 'Desligada', picked === 'off') : ''}</select></label>`;
+  const ranges = `<label class="rest-pick"><span>Carga dinâmica</span><select data-input="item-range" data-item="${it.id}">${opt('', auto ? `Padrão (${name(auto)})` : 'Padrão (desligada)', !picked)}${P.RANGES.map((r) => opt(r.join(), name(r), r.join() === picked)).join('')}${auto ? opt('off', 'Desligada', picked === 'off') : ''}</select></label>`;
   if (!range) return ranges;
   const next = P.nextIfDone(it, ex);
   const steps = it.weight > 0
@@ -791,7 +798,7 @@ async function finishWorkout() {
   const pending = sets.filter(SS.isPending).length;
   const failed = sets.filter((s) => s.failed).length;
   const routine = state.routines.find((x) => x.id === w.routineId);
-  const auto = (it) => !!P.rangeOf(it, exerciseById(it.exerciseId));
+  const auto = (it) => !!dynamicRange(it, exerciseById(it.exerciseId));
   const fixed = !!routine && routine.items.some((it) => !auto(it) && w.entries.some((e) => e.itemId === it.id));
   const res = await confirmModal(
     'Finalizar treino?',
@@ -802,7 +809,7 @@ async function finishWorkout() {
       .filter(Boolean)
       .join(' ') || 'Todas as séries feitas. Mandou bem!',
     'Finalizar',
-    { checkbox: fixed ? 'Atualizar as cargas dos exercícios sem progressão automática' : null },
+    { checkbox: fixed ? (state.settings.dynamicLoad ? 'Atualizar as cargas dos exercícios sem carga dinâmica' : 'Atualizar as cargas da rotina com as de hoje') : null },
   );
   if (!res) return;
   const updateRoutine = res === true ? false : res.checked;
@@ -816,6 +823,7 @@ async function finishWorkout() {
       .map((e) => ({
         exerciseId: e.exerciseId,
         ss: e.ss,
+        skipped: e.sets.filter((s) => !s.warmup && SS.isPending(s)).length,
         sets: e.sets
           .filter((s) => !SS.isPending(s))
           .sort((a, b) => !!b.warmup - !!a.warmup)
@@ -832,7 +840,8 @@ async function finishWorkout() {
     const e = w.entries.find((x) => x.itemId === it.id);
     if (!e || (!auto(it) && !updateRoutine)) continue;
     if (auto(it)) {
-      const goal = P.nextTarget(e.sets, exerciseById(it.exerciseId), it);
+      const ex = exerciseById(it.exerciseId);
+      const goal = P.nextTarget(e.sets, ex, it, P.bestRecord(state.workouts, ex, it, routine.id));
       if (goal) {
         Object.assign(it, { weight: goal.weight, reps: goal.reps, goal });
         next.push({ exerciseId: it.exerciseId, goal });
@@ -845,6 +854,7 @@ async function finishWorkout() {
     (it.warmups || []).forEach((s, i) => warm[i] && (s.weight = warm[i].weight));
   }
   state.activeWorkout = null;
+  raiseGoals(); // o mesmo exercício pode estar em outra rotina
   save();
   stopRest();
   go('');
@@ -1445,6 +1455,11 @@ function viewSettings() {
     <p class="muted small">Vale para os exercícios sem descanso próprio. Para mudar um só, escolha na rotina ou durante o treino.</p>
     ${notifyOn ? '' : '<p class="muted small">As notificações do app estão desligadas: o fim do descanso avisa, mas a contagem não aparece na barra.</p><button class="btn ghost sm" data-act="rest-notify">Ligar notificações</button>'}
   </div>
+  <h2 class="sec">Carga dinâmica</h2>
+  <div class="card">
+    <button class="switch-row" role="switch" aria-checked="${st.dynamicLoad}" data-act="dynamic-load"><span>Subir repetições e carga sozinho</span><i class="switch"></i></button>
+    <p class="muted small">${st.dynamicLoad ? 'Fechou todas as séries sem falhar, a meta do próximo treino sobe. Pra mudar ou desligar num exercício só, use Editar rotina.' : 'Desligada: as repetições e a carga das rotinas só mudam quando você mudar.'}</p>
+  </div>
   <h2 class="sec">Cores</h2>
   <div class="card">
     <p class="opt-title">Cor de destaque</p>
@@ -1636,6 +1651,13 @@ const ACTIONS = {
     save();
     go('rotinas');
   },
+  'dynamic-load': () => {
+    state.settings.dynamicLoad = !state.settings.dynamicLoad;
+    raiseGoals();
+    save();
+    render();
+    toast(state.settings.dynamicLoad ? 'Carga dinâmica ligada' : 'Carga dinâmica desligada');
+  },
   step: (el) => {
     const r = currentRoutine();
     const it = r && r.items.find((x) => x.id === el.dataset.item);
@@ -1643,7 +1665,7 @@ const ACTIONS = {
     const d = Number(el.dataset.delta);
     const f = el.dataset.field;
     if (f === 'sets') setRounds(r, it, it.sets + d);
-    else it.goal = null; // meta escolhida à mão
+    else manualTarget(it);
     if (f === 'reps') it.reps = clamp(it.reps + d, 1, 100);
     if (f === 'weight') it.weight = clamp(S.round1(it.weight + d), 0, 1000);
     save();
@@ -1885,7 +1907,7 @@ document.addEventListener('change', async (ev) => {
     if (!it) return;
     const f = el.dataset.field;
     if (f === 'sets') setRounds(r, it, Math.round(num(el.value)) || 1);
-    else it.goal = null; // meta escolhida à mão
+    else manualTarget(it);
     if (f === 'reps') it.reps = clamp(Math.round(num(el.value)) || 1, 1, 100);
     if (f === 'weight') it.weight = clamp(S.round1(num(el.value)), 0, 1000);
     save();
@@ -1949,7 +1971,7 @@ document.addEventListener('change', async (ev) => {
     if (!(await confirmModal('Importar backup?', 'Os dados atuais deste aparelho serão substituídos pelos do arquivo.', 'Importar', { danger: true }))) return;
     try {
       importJson(text);
-      seedGoals();
+      raiseGoals();
       applyTheme();
       stopRest();
       go('');
@@ -1999,7 +2021,7 @@ const VIEWS = {
 
 window.addEventListener('hashchange', render);
 applyTheme();
-seedGoals();
+raiseGoals();
 render();
 startUpdates();
 startRestSync();
