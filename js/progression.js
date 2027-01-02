@@ -7,6 +7,8 @@ export const RANGES = [[4, 6], [6, 8], [6, 10], [8, 10], [8, 12], [10, 12], [10,
 export const LOAD_STEPS = [1, 2, 2.5, 4, 5, 10];
 // Sem carga não há o que aumentar: só as repetições sobem, até aqui.
 const BODYWEIGHT_CAP = 30;
+// Série com menos repetições que isso é teste de força, não vira meta.
+const MIN_RECORD_REPS = 4;
 
 // Exercício que mexe mais de uma articulação aguenta mais peso e trabalha com menos repetições.
 const COMPOUND = /^(supino|paralelas|desenvolvimento|push-press|agachamento|leg-press|levantamento-terra|terra-|rack-pull|stiff|good-morning|remada|puxada|barra-fixa|afundo|passada|elevacao-pelvica|mergulho)/;
@@ -51,8 +53,9 @@ function mainWeight(sets) {
 const heavier = (a, b, assisted) => (assisted ? a < b : a > b);
 const beats = (a, b, assisted) => (a.weight === b.weight ? a.reps > b.reps : heavier(a.weight, b.weight, assisted));
 
-// Melhor série já feita no exercício, sem contar as que ficaram abaixo do mínimo da faixa.
-// closed: naquele treino, nenhuma série com essa carga ou menos falhou, foi pulada ou ficou abaixo do mínimo.
+// Melhor série já feita no exercício. Abaixo do mínimo da faixa também conta: a carga não volta, as repetições é que sobem.
+// closed: naquele treino, nenhuma série com essa carga ou menos falhou, foi pulada ou ficou abaixo do mínimo
+// (ou da própria melhor série, quando ela é que está abaixo dele).
 // item.since: quando a meta foi mudada à mão; o que foi feito antes disso deixa de valer.
 export function bestRecord(workouts, ex, item = null, routineId = null) {
   const range = rangeOf(item, ex);
@@ -64,12 +67,12 @@ export function bestRecord(workouts, ex, item = null, routineId = null) {
     for (const e of w.entries) {
       if (e.exerciseId !== ex.id) continue;
       const work = e.sets.filter((s) => !s.warmup);
-      const ok = (s) => s.done && !s.failed && s.reps >= range[0];
-      const top = work.filter(ok).reduce((b, s) => (!b || beats(s, b, assisted) ? s : b), null);
+      const ok = (s, least) => s.done && !s.failed && s.reps >= least;
+      const top = work.filter((s) => ok(s, Math.min(range[0], MIN_RECORD_REPS))).reduce((b, s) => (!b || beats(s, b, assisted) ? s : b), null);
       if (!top) continue;
       // treinos antigos não guardavam quantas séries foram puladas
       const skipped = e.skipped ?? (item && routineId && w.routineId === routineId ? Math.max(0, item.sets - work.length) : 0);
-      const closed = !skipped && work.every((s) => heavier(s.weight, top.weight, assisted) || ok(s));
+      const closed = !skipped && work.every((s) => heavier(s.weight, top.weight, assisted) || ok(s, Math.min(range[0], top.reps)));
       const same = best && best.weight === top.weight && best.reps === top.reps;
       if (!best || beats(top, best, assisted) || (same && closed)) best = { weight: top.weight, reps: top.reps, closed };
     }
